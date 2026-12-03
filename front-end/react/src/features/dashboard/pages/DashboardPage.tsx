@@ -1,270 +1,80 @@
-import { useMemo } from "react";
-import { useQueries } from "@tanstack/react-query";
-import { FileText, FolderKanban, Info, Users as UsersIcon } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Activity, ArrowRight, BookOpen, Check, ChevronRight, Circle, Clock3, Dumbbell, FolderKanban, Heart, Lightbulb, Music2, Plus, Search, Sparkles, Target, Timer, X } from "lucide-react";
 
-// Deep import, not the @/shared barrel: this page is lazy-loaded (see
-// dashboard.module.tsx), and @/shared's barrel re-exports Chart/
-// DataTable alongside Map — importing through it would pull Recharts
-// and TanStack Table into this route's chunk even though the
-// Dashboard page uses neither.
-import { GeoMap, type RegionLayer } from "@/shared/components/Map";
+type Tab = "Home" | "Spaces" | "Resources" | "Milestones";
+type Action = { id:number; title:string; activity:string; area:string; done:boolean; priority:string; due:string };
+type Moment = { id:number; title:string; date:string; note:string };
 
-import { geoDataApi, type IndiaDistrictProperties, type StateMetric } from "../api/geoDataApi";
-import { GradientLegend } from "../components/GradientLegend";
-import { MapLegend } from "../components/MapLegend";
-import { StatCard } from "../components/StatCard";
-import { generateOverviewStats } from "../data/overviewStats";
-import { buildHoverCard } from "../hoverCard";
-import { getHeatmapColor, getProjectCountTier, PROJECT_COUNT_TIER_COLORS } from "../tierStyles";
-
-const numberFormatter = new Intl.NumberFormat("en-US");
-const INDIA_CENTER: [number, number] = [22.97, 78.65];
-const INDIA_ZOOM = 4;
-// Generous padding around India's real extent (incl. island territories)
-// so panning near the edges doesn't feel clipped.
-const INDIA_MAX_BOUNDS: [[number, number], [number, number]] = [[2, 60], [40, 100]];
-const INDIA_MIN_ZOOM = 3.5;
-
-/** Icon + badge color per overview stat, matched by array position to generateOverviewStats(). */
-const STAT_CARD_META: Array<{ icon: typeof FolderKanban; iconBgClassName: string }> = [
-  { icon: FolderKanban, iconBgClassName: "bg-primary" },
-  { icon: UsersIcon, iconBgClassName: "bg-accent-green" },
-  { icon: FileText, iconBgClassName: "bg-accent-orange" },
+const initialActions:Action[] = [
+  {id:1,title:"Read two papers on emotion regulation",activity:"PhD research",area:"Research",done:false,priority:"High",due:"Today"},
+  {id:2,title:"Write a short methods outline",activity:"PhD research",area:"Research",done:false,priority:"Medium",due:"Today"},
+  {id:3,title:"Practice chord transitions for 20 minutes",activity:"Guitar",area:"Music",done:true,priority:"Low",due:"Tomorrow"},
 ];
+const activities = [
+  {name:"PhD research",area:"Research",desc:"Reading, thinking, writing and developing your research.",next:"Review emotion regulation models",progress:62,icon:BookOpen,tone:"violet",checkpoint:"Literature map · emotion regulation"},
+  {name:"Guitar",area:"Music",desc:"Practice, learn songs and build fluency over time.",next:"Practice chord transitions",progress:38,icon:Music2,tone:"orange",checkpoint:"Open chord transitions"},
+  {name:"Strength training",area:"Health",desc:"Movement, strength and recovery.",next:"Plan the next gym session",progress:45,icon:Dumbbell,tone:"green",checkpoint:"Upper-body session"},
+  {name:"Personal admin",area:"Personal",desc:"The practical tasks that keep life moving.",next:"Sort pending paperwork",progress:20,icon:FolderKanban,tone:"blue",checkpoint:"Pending paperwork"},
+];
+const areas = [{name:"Research",tone:"violet",icon:BookOpen},{name:"Music",tone:"orange",icon:Music2},{name:"Health",tone:"green",icon:Heart},{name:"Personal",tone:"blue",icon:FolderKanban}];
 
-function formatDateRangeLabel(): string {
-  const end = new Date();
-  const start = new Date(end);
-  start.setDate(end.getDate() - 6);
-
-  const day = (date: Date) => new Intl.DateTimeFormat("en-US", { day: "2-digit", month: "short" }).format(date);
-  const year = new Intl.DateTimeFormat("en-US", { year: "numeric" }).format(end);
-
-  return `${day(start)} – ${day(end)} ${year}`;
-}
-
-function DashboardPage() {
-  const [districtsQuery, maskQuery, metricsQuery] = useQueries({
-    queries: [
-      { queryKey: ["dashboard", "india-districts"], queryFn: () => geoDataApi.listIndiaDistricts() },
-      { queryKey: ["dashboard", "india-mask"], queryFn: () => geoDataApi.listIndiaMask() },
-      { queryKey: ["dashboard", "state-metrics"], queryFn: () => geoDataApi.listStateMetrics() },
-    ],
-  });
-
-  const isPending = districtsQuery.isPending || maskQuery.isPending || metricsQuery.isPending;
-  const isError = districtsQuery.isError || maskQuery.isError || metricsQuery.isError;
-  const districtsData = districtsQuery.data;
-  const maskData = maskQuery.data;
-  const stateMetrics = metricsQuery.data;
-
-  const metricsByStateCode = useMemo(() => {
-    const map = new Map<string, StateMetric>();
-    for (const metric of stateMetrics ?? []) {
-      map.set(metric.stateCode, metric);
-    }
-    return map;
-  }, [stateMetrics]);
-
-  const maxActivity = useMemo(() => {
-    const values = (stateMetrics ?? []).map((metric) => metric.activityIntensity);
-    return values.length > 0 ? Math.max(...values) : 1;
-  }, [stateMetrics]);
-
-  const totalProjects = useMemo(
-    () => (stateMetrics ?? []).reduce((sum, metric) => sum + metric.projectCount, 0),
-    [stateMetrics],
-  );
-
-  const projectDistributionLayer: RegionLayer<IndiaDistrictProperties> | undefined = useMemo(() => {
-    if (!districtsData) return undefined;
-
-    return {
-      id: "india-districts-projects",
-      data: districtsData,
-      style: (feature) => {
-        const metric = metricsByStateCode.get(feature.properties.st_code);
-        const tier = getProjectCountTier(metric?.projectCount ?? 0);
-        return { color: "#93a4c3", weight: 0.75, fillColor: PROJECT_COUNT_TIER_COLORS[tier], fillOpacity: 0.92 };
-      },
-      hoverStyle: (feature) => {
-        const metric = metricsByStateCode.get(feature.properties.st_code);
-        const tier = getProjectCountTier(metric?.projectCount ?? 0);
-        return { color: "#1e293b", weight: 2, fillColor: PROJECT_COUNT_TIER_COLORS[tier], fillOpacity: 1 };
-      },
-      tooltip: (feature) => {
-        const metric = metricsByStateCode.get(feature.properties.st_code);
-        return buildHoverCard(feature.properties.st_nm, [
-          // A handful of source rows carry no district name (state-level
-          // aggregate rows in the upstream dataset) — omit the row
-          // instead of showing "District: undefined".
-          ...(feature.properties.district ? ([["District", feature.properties.district] as [string, string]]) : []),
-          ["Projects", String(metric?.projectCount ?? 0)],
-        ]);
-      },
-    };
-  }, [districtsData, metricsByStateCode]);
-
-  const activityIntensityLayer: RegionLayer<IndiaDistrictProperties> | undefined = useMemo(() => {
-    if (!districtsData) return undefined;
-
-    return {
-      id: "india-districts-activity",
-      data: districtsData,
-      style: (feature) => {
-        const metric = metricsByStateCode.get(feature.properties.st_code);
-        const value = metric?.activityIntensity ?? 0;
-        return { color: "#ffffff", weight: 0.5, fillColor: getHeatmapColor(value, maxActivity), fillOpacity: 0.88 };
-      },
-      hoverStyle: (feature) => {
-        const metric = metricsByStateCode.get(feature.properties.st_code);
-        const value = metric?.activityIntensity ?? 0;
-        return { color: "#1e293b", weight: 2, fillColor: getHeatmapColor(value, maxActivity), fillOpacity: 1 };
-      },
-      tooltip: (feature) => {
-        const metric = metricsByStateCode.get(feature.properties.st_code);
-        return buildHoverCard(feature.properties.st_nm, [
-          ...(feature.properties.district ? ([["District", feature.properties.district] as [string, string]]) : []),
-          ["Activity", String(metric?.activityIntensity ?? 0)],
-        ]);
-      },
-    };
-  }, [districtsData, metricsByStateCode, maxActivity]);
-
-  const projectDistributionLayers = useMemo(
-    () => (projectDistributionLayer ? [projectDistributionLayer] : []),
-    [projectDistributionLayer],
-  );
-  const activityIntensityLayers = useMemo(
-    () => (activityIntensityLayer ? [activityIntensityLayer] : []),
-    [activityIntensityLayer],
-  );
-
-  const maskOutside = useMemo(
-    () =>
-      maskData
-        ? { data: maskData, color: "#ffffff", maxBounds: INDIA_MAX_BOUNDS, minZoom: INDIA_MIN_ZOOM }
-        : undefined,
-    [maskData],
-  );
-
-  const overviewStats = useMemo(() => {
-    const stats = generateOverviewStats();
-    // Total Projects is real — the sum of the backend-fetched per-state
-    // counts — rather than a separately generated placeholder number.
-    if (stats[0]) {
-      stats[0] = { ...stats[0], value: totalProjects };
-    }
-    return stats;
-  }, [totalProjects]);
-
-  const dateRangeLabel = useMemo(() => formatDateRangeLabel(), []);
-
-  return (
-    <div>
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-          <p className="text-sm text-gray-500">Visualize project insights across India</p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <select
-            defaultValue="All India"
-            aria-label="Region filter"
-            className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-primary/25"
-          >
-            <option>All India</option>
-          </select>
-          <span className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700">
-            {dateRangeLabel}
-          </span>
-        </div>
+export default function DashboardPage() {
+  const [tab,setTab] = useState<Tab>("Home");
+  const [actions,setActions] = useState(initialActions);
+  const [moments,setMoments] = useState<Moment[]>([
+    {id:1,title:"Started shaping a new research direction",date:"Nov 28, 2026",note:"A useful shift in how the project is framed."},
+    {id:2,title:"Published the CDIS template package",date:"Nov 20, 2026",note:"A small tool made usable by other people."},
+  ]);
+  const [selected,setSelected] = useState<string|null>(null);
+  const [modal,setModal] = useState<"action"|"moment"|null>(null);
+  const [draft,setDraft] = useState("");
+  const [search,setSearch] = useState("");
+  const [session,setSession] = useState(false);
+  const [view,setView] = useState<"Activities"|"Actions"|"Areas">("Activities");
+  const [notice,setNotice] = useState("");
+  const done = actions.filter(a=>a.done).length;
+  const filtered = useMemo(()=>actions.filter(a=>(a.title+" "+a.activity+" "+a.area).toLowerCase().includes(search.toLowerCase())),[actions,search]);
+  const add = () => {
+    if(!draft.trim()) return;
+    if(modal==="action") setActions(prev=>[{id:Date.now(),title:draft.trim(),activity:selected||"Personal admin",area:selected?activities.find(a=>a.name===selected)?.area||"Personal":"Personal",done:false,priority:"Medium",due:"Anytime"},...prev]);
+    if(modal==="moment") setMoments(prev=>[{id:Date.now(),title:draft.trim(),date:new Date().toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}),note:"Added just now."},...prev]);
+    setDraft("");setModal(null);setNotice(modal==="action"?"Action added":"Moment saved");window.setTimeout(()=>setNotice(""),2200);
+  };
+  const toggle = (id:number)=>setActions(prev=>prev.map(a=>a.id===id?{...a,done:!a.done}:a));
+  const openActivity=(name:string)=>{setSelected(name);setTab("Spaces");};
+  const heading = tab==="Home"?"A little more intentional, every day.":tab;
+  return <div className="perosna">
+    <aside className="p-sidebar">
+      <div className="p-brand"><div className="p-mark"><span/></div><div><b>PerOSna</b><small>YOUR PERSONAL OPERATING SYSTEM</small></div></div>
+      <div className="p-nav-label">WORKSPACE</div>
+      <nav>{(["Home","Spaces","Resources","Milestones"] as Tab[]).map((item,i)=>{const Icon=[Activity,FolderKanban,Target,Sparkles][i];return <button key={item} className={tab===item?"active":""} onClick={()=>{setTab(item);setSelected(null)}}><Icon size={17}/>{item}{item==="Spaces"&&<span className="p-count">4</span>}</button>})}</nav>
+      <div className="p-divider"/>
+      <div className="p-nav-label">LIFE AREAS</div>
+      <div className="p-area-nav">{areas.map(a=><button key={a.name} onClick={()=>{setTab("Spaces");setView("Areas");setSelected(null)}}><i className={a.tone}/>{a.name}</button>)}</div>
+      <div className="p-side-bottom"><div className="p-week"><Sparkles size={17}/><div><b>Make room for what matters</b><small>Small steps count, too.</small></div></div><div className="p-profile"><div className="p-avatar">M</div><div><b>Your workspace</b><small>Personal account</small></div></div></div>
+    </aside>
+    <main className="p-main">
+      <header className="p-topbar"><div className="p-crumb">Workspace <ChevronRight size={13}/><b>{tab}</b></div><div className="p-top-right"><label className="p-search"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search actions..."/></label><div className="p-avatar small">M</div></div></header>
+      <div className="p-content">
+        {tab==="Home"&&<><div className="p-welcome"><div><div className="p-eyebrow">FRIDAY, DECEMBER 4, 2026</div><h1>{heading}</h1><p>A calm overview of the things you're giving time and attention to.</p></div><button className="p-primary" onClick={()=>{setModal("action");setDraft("")}}><Plus size={16}/> Capture an action</button></div>
+          <div className="p-home-grid"><section className="p-main-col">
+            <div className="p-focus"><div className="p-focus-head"><span><i/> CURRENT FOCUS</span><button onClick={()=>openActivity("PhD research")}>Open space <ArrowRight size={14}/></button></div><div className="p-focus-body"><div className="p-focus-icon"><Lightbulb size={22}/></div><div><div className="p-eyebrow">RESEARCH · PRIMARY PURSUIT</div><h2>PhD research</h2><p>Understanding emotion regulation and how people make sense of their experiences.</p></div></div><div className="p-progress-row"><div><span>Activity progress</span><b>62%</b></div><div className="p-progress"><i style={{width:"62%"}}/></div></div></div>
+            <div className="p-section"><div className="p-section-head"><div><div className="p-eyebrow">PICK UP THE THREAD</div><h2>Continue where you left off</h2><p>Your ongoing pursuits, with context still attached.</p></div><button className="p-text" onClick={()=>setTab("Spaces")}>All spaces <ArrowRight size={14}/></button></div><div className="p-continue">{activities.slice(0,3).map(a=><button key={a.name} onClick={()=>openActivity(a.name)}><div className={"p-activity-icon "+a.tone}><a.icon size={19}/></div><div><b>{a.name}</b><span>{a.area} · Next: {a.next}</span></div><ChevronRight size={17}/></button>)}</div></div>
+            <div className="p-section"><div className="p-section-head"><div><div className="p-eyebrow">A FEW THINGS IN MOTION</div><h2>Today's timeline</h2><p>A lightweight view of what's on your plate.</p></div></div><div className="p-timeline"><div className="p-time"><b>NOW</b><i/><div><strong>PhD research</strong><span>Deep work · Literature review</span></div><time>10:30 AM</time></div><div className="p-time"><b>UP NEXT</b><i/><div><strong>{actions.find(a=>!a.done)?.title||"Keep the day open"}</strong><span>Research · Focus block</span></div><time>2:00 PM</time></div><div className="p-time muted"><b>LATER</b><i/><div><strong>Guitar practice</strong><span>Music · Personal time</span></div><time>6:00 PM</time></div></div></div>
+            <div className="p-section"><div className="p-section-head"><div><div className="p-eyebrow">ON YOUR PLATE</div><h2>Open actions</h2><p>The next small steps, not the whole backlog.</p></div><button className="p-text" onClick={()=>{setTab("Spaces");setView("Actions")}}>All actions <ArrowRight size={14}/></button></div><div className="p-action-list">{actions.slice(0,3).map(a=><ActionRow key={a.id} action={a} toggle={toggle}/>)}</div></div>
+          </section><aside className="p-right-col"><div className="p-card"><div className="p-card-head"><div><div className="p-eyebrow">LIFE, LATELY</div><h3>Recent moments</h3></div><button className="p-round" onClick={()=>{setModal("moment");setDraft("")}}><Plus size={17}/></button></div>{moments.slice(0,3).map(m=><div className="p-moment" key={m.id}><time>{m.date}</time><b>{m.title}</b><span>{m.note}</span></div>)}<button className="p-card-link" onClick={()=>setTab("Milestones")}>View your timeline <ArrowRight size={14}/></button></div>
+            <div className="p-reflect"><Sparkles size={18}/><div className="p-eyebrow">A MOMENT TO REFLECT</div><h3>What felt meaningful this week?</h3><p>Not everything valuable needs to be measured. Notice what stayed with you.</p><button onClick={()=>{setModal("moment");setDraft("")}}>Save a reflection <ArrowRight size={14}/></button></div>
+            <div className="p-card"><div className="p-card-head"><div><div className="p-eyebrow">YOUR ATTENTION</div><h3>Life at a glance</h3></div></div><div className="p-bars">{areas.map((a,i)=><div key={a.name}><span><i className={a.tone}/>{a.name}</span><div className="p-progress"><i className={a.tone} style={{width:[60,19,14,7][i]+"%"}}/></div><b>{[60,19,14,7][i]}%</b></div>)}</div><button className="p-card-link" onClick={()=>setTab("Resources")}>Explore allocation <ArrowRight size={14}/></button></div>
+            <div className="p-gentle"><b>Keep the thread alive.</b><span>Small returns to what matters add up over time.</span></div>
+          </aside></div></>}
+        {tab==="Spaces"&&<><div className="p-welcome"><div><div className="p-eyebrow">YOUR WORKING LIFE</div><h1>{selected||"Spaces"}</h1><p>{selected?activities.find(a=>a.name===selected)?.desc:"The pursuits and areas that give shape to your days."}</p></div><button className="p-primary" onClick={()=>{setModal("action");setDraft("")}}><Plus size={16}/> New action</button></div>{selected?<><button className="p-back" onClick={()=>{setSelected(null);setSession(false)}}>← All spaces</button><div className="p-detail-hero"><div className="p-activity-icon violet"><BookOpen size={23}/></div><div><div className="p-eyebrow">RESEARCH · ACTIVITY</div><h2>{selected}</h2><p>{activities.find(a=>a.name===selected)?.desc}</p></div></div><div className="p-detail-grid"><div className="p-card"><div className="p-eyebrow">LAST CHECKPOINT</div><h3>{activities.find(a=>a.name===selected)?.checkpoint}</h3><p>Pick up from here when you're ready.</p><button className="p-primary" onClick={()=>setSession(!session)}><Timer size={16}/>{session?"End session":"Start a session"}</button>{session&&<small className="p-session">Session in progress. Save a checkpoint when you finish.</small>}</div><div className="p-card"><div className="p-eyebrow">PROGRESS</div><h2>{activities.find(a=>a.name===selected)?.progress}%</h2><div className="p-progress"><i style={{width:(activities.find(a=>a.name===selected)?.progress||0)+"%"}}/></div><p>{actions.filter(a=>a.activity===selected).length} actions attached to this activity.</p></div></div><div className="p-section"><div className="p-section-head"><h2>Actions in this activity</h2></div><div className="p-action-list">{actions.filter(a=>a.activity===selected).map(a=><ActionRow key={a.id} action={a} toggle={toggle}/>)}</div></div></>:<><div className="p-tabs">{(["Activities","Actions","Areas"] as const).map(v=><button className={view===v?"selected":""} onClick={()=>setView(v)} key={v}>{v}</button>)}</div>{view==="Activities"&&<div className="p-activity-grid">{activities.map(a=><button className="p-space-card" onClick={()=>setSelected(a.name)} key={a.name}><div className="p-card-head"><div className={"p-activity-icon "+a.tone}><a.icon size={20}/></div><span className="p-pill">{a.area}</span></div><h3>{a.name}</h3><p>{a.desc}</p><div className="p-progress"><i style={{width:a.progress+"%"}}/></div><small>NEXT · {a.next}</small></button>)}</div>}{view==="Actions"&&<div className="p-action-list">{filtered.map(a=><ActionRow key={a.id} action={a} toggle={toggle}/>)}</div>}{view==="Areas"&&<div className="p-activity-grid">{areas.map(a=><div className="p-space-card" key={a.name}><div className="p-card-head"><div className={"p-activity-icon "+a.tone}><a.icon size={20}/></div></div><h3>{a.name}</h3><p>Activities, routines and moments connected to {a.name.toLowerCase()}.</p></div>)}</div>}</>}</>}
+        {tab==="Resources"&&<><div className="p-welcome"><div><div className="p-eyebrow">YOUR FINITE RESOURCES</div><h1>Resources</h1><p>A clearer picture of where your time, energy and attention go.</p></div></div><div className="p-metric-grid"><Metric label="Tracked time" value="30h 25m" note="Illustrative data"/><Metric label="Focus sessions" value="18" note="Across 4 activities"/><Metric label="Active days" value="5 of 7" note="Most active Tuesday"/></div><div className="p-card p-resource"><div className="p-eyebrow">TIME ALLOCATION · ILLUSTRATIVE DATA</div><h2>Where your week went</h2><div className="p-donut-layout"><div className="p-donut"><div><b>30.4</b><span>hours tracked</span></div></div><div className="p-legend">{areas.map((a,i)=><div key={a.name}><i className={a.tone}/>{a.name}<b>{["12h 45m","7h 18m","6h 22m","4h"][i]}</b></div>)}</div></div><p className="p-note">Numbers are context, not a score. Time allocation can help you notice patterns; it can't tell you whether a week was meaningful or well spent.</p></div></>}
+        {tab==="Milestones"&&<><div className="p-welcome"><div><div className="p-eyebrow">THE STORY SO FAR</div><h1>Milestones</h1><p>A record of things that mattered, not just things you completed.</p></div><button className="p-primary" onClick={()=>{setModal("moment");setDraft("")}}><Plus size={16}/> Add a moment</button></div><div className="p-reflect"><Sparkles size={18}/><h3>Look how far you've come.</h3><p>A life is made of small moments that add up to something larger.</p></div><h2 className="p-year">2026 <small>{moments.length} meaningful moments</small></h2><div className="p-milestones">{moments.map(m=><div key={m.id}><time>{m.date}</time><i/><section><h3>{m.title}</h3><p>{m.note}</p></section></div>)}</div></>}
       </div>
-
-      <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {overviewStats.map((stat, index) => (
-          <StatCard
-            key={stat.label}
-            label={stat.label}
-            value={numberFormatter.format(stat.value)}
-            icon={STAT_CARD_META[index].icon}
-            iconBgClassName={STAT_CARD_META[index].iconBgClassName}
-            trendPercent={stat.trendPercent}
-          />
-        ))}
-      </div>
-
-      {isError && <p className="text-sm text-red-600">Failed to load dashboard map data.</p>}
-      {isPending && !isError && <p className="text-sm text-gray-500">Loading maps…</p>}
-
-      {!isPending && !isError && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold text-gray-900">India Map – Project Distribution</h2>
-                <p className="text-sm text-gray-500">Project distribution by state and district</p>
-              </div>
-              <select
-                defaultValue="All States"
-                aria-label="State filter"
-                className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-primary/25"
-              >
-                <option>All States</option>
-              </select>
-            </div>
-
-            <GeoMap
-              regionLayers={projectDistributionLayers}
-              center={INDIA_CENTER}
-              zoom={INDIA_ZOOM}
-              height={480}
-              fitToData
-              maskOutside={maskOutside}
-              overlays={{ bottomRight: <MapLegend title="Project Count" /> }}
-            />
-
-            <p className="mt-3 flex items-center gap-1.5 border-t border-gray-100 pt-3 text-xs text-gray-500">
-              <Info aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0" />
-              Darker shade indicates higher project count
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold text-gray-900">India Map – Activity Intensity</h2>
-                <p className="text-sm text-gray-500">Activity intensity heatmap</p>
-              </div>
-              <select
-                defaultValue="All States"
-                aria-label="State filter"
-                className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-primary/25"
-              >
-                <option>All States</option>
-              </select>
-            </div>
-
-            <GeoMap
-              regionLayers={activityIntensityLayers}
-              center={INDIA_CENTER}
-              zoom={INDIA_ZOOM}
-              height={480}
-              fitToData
-              maskOutside={maskOutside}
-              overlays={{ bottomRight: <GradientLegend title="Activity Intensity" labels={["High", "Medium", "Low"]} /> }}
-            />
-
-            <p className="mt-3 flex items-center gap-1.5 border-t border-gray-100 pt-3 text-xs text-gray-500">
-              <Info aria-hidden="true" className="h-3.5 w-3.5 flex-shrink-0" />
-              Red indicates high activity intensity, Blue indicates low
-            </p>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+    </main>
+    {modal&&<div className="p-modal-backdrop" onClick={()=>setModal(null)}><form className="p-modal" onSubmit={e=>{e.preventDefault();add()}} onClick={e=>e.stopPropagation()}><button type="button" className="p-modal-close" onClick={()=>setModal(null)}><X size={18}/></button><div className="p-eyebrow">{modal==="action"?"CAPTURE A NEXT STEP":"SAVE A MOMENT"}</div><h2>{modal==="action"?"What needs doing?":"What do you want to remember?"}</h2><input autoFocus value={draft} onChange={e=>setDraft(e.target.value)} placeholder={modal==="action"?"e.g. Outline the introduction":"e.g. A useful conversation"} /><div className="p-modal-actions"><button type="button" className="p-secondary" onClick={()=>setModal(null)}>Cancel</button><button className="p-primary" disabled={!draft.trim()}>{modal==="action"?"Add action":"Save moment"}</button></div></form></div>}
+    {notice&&<div className="p-toast"><Check size={15}/>{notice}</div>}
+  </div>;
 }
-
-export default DashboardPage;
+function ActionRow({action,toggle}:{action:Action;toggle:(id:number)=>void}){return <div className={"p-action "+(action.done?"is-done":"")}><button onClick={()=>toggle(action.id)} aria-label={action.done?"Reopen action":"Complete action"}>{action.done?<Check size={14}/>:<Circle size={16}/>}</button><div><b>{action.title}</b><span>{action.activity} · {action.area}</span></div><small>{action.priority}</small><time>{action.due}</time></div>}
+function Metric({label,value,note}:{label:string;value:string;note:string}){return <div className="p-card p-metric"><span>{label}</span><b>{value}</b><small>{note}</small></div>}
