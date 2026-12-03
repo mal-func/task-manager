@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Activity, ArrowRight, BookOpen, Check, ChevronRight, Circle, Clock3, Dumbbell, FolderKanban, Heart, Lightbulb, Music2, Plus, Search, Sparkles, Target, Timer, X } from "lucide-react";
+import { Activity, ArrowRight, BookOpen, Check, ChevronRight, Circle, Dumbbell, FolderKanban, Heart, Lightbulb, Music2, Plus, Search, Sparkles, Target, Timer, X } from "lucide-react";
 
 type Tab = "Home" | "Spaces" | "Resources" | "Milestones";
 type Action = { id:number; title:string; activity:string; area:string; done:boolean; priority:string; due:string };
