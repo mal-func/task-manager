@@ -34,17 +34,17 @@ describe("NavSearch", () => {
   it("shows no results before anything is typed", () => {
     renderWithUser(baseUser);
 
-    expect(screen.queryByText("Graphs")).not.toBeInTheDocument();
+    expect(screen.queryByText("Memory")).not.toBeInTheDocument();
   });
 
   it("filters navigation items by the typed query, case-insensitively", async () => {
     const user = userEvent.setup();
     renderWithUser(baseUser);
 
-    await user.type(screen.getByRole("searchbox", { name: "Search navigation" }), "GRAPH");
+    await user.type(screen.getByRole("searchbox", { name: "Search navigation" }), "MEM");
 
-    expect(await screen.findByRole("button", { name: "Graphs" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Dashboard" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Memory" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Memory" })).not.toBeInTheDocument();
   });
 
   it("shows nothing for a query that matches no navigation item", async () => {
@@ -61,7 +61,7 @@ describe("NavSearch", () => {
     renderWithUser(baseUser);
 
     const input = screen.getByRole("searchbox", { name: "Search navigation" });
-    await user.type(input, "Table");
+    await user.type(input, "Memory");
     await user.click(await screen.findByRole("button", { name: "Table" }));
 
     expect(input).toHaveValue("");
