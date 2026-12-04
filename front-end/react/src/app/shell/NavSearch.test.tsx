@@ -44,7 +44,7 @@ describe("NavSearch", () => {
     await user.type(screen.getByRole("searchbox", { name: "Search navigation" }), "MEM");
 
     expect(await screen.findByRole("button", { name: "Memory" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Memory" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Graphs" })).not.toBeInTheDocument();
   });
 
   it("shows nothing for a query that matches no navigation item", async () => {
@@ -62,7 +62,7 @@ describe("NavSearch", () => {
 
     const input = screen.getByRole("searchbox", { name: "Search navigation" });
     await user.type(input, "Memory");
-    await user.click(await screen.findByRole("button", { name: "Table" }));
+    await user.click(await screen.findByRole("button", { name: "Memory" }));
 
     expect(input).toHaveValue("");
   });
