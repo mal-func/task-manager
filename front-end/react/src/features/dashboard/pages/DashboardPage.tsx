@@ -5,7 +5,7 @@ import {
   FolderKanban, GitBranch, Link2, ListTodo, Network, Plus, Search,
   Sparkles, Timer, Trash2, X, Zap,
 } from "lucide-react";
-import { memoryApi, type MemoryNode, type MemorySession } from "../api/memoryApi";
+import { memoryApi, type MemoryNode } from "../api/memoryApi";
 
 type View = "Home" | "Explore" | "Threads" | "Timeline";
 type Modal = "node" | "relationship" | "finish-session" | null;
