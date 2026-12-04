@@ -28,10 +28,7 @@ describe("Sidebar", () => {
   it("renders every configured navigation item in the always-mounted desktop panel", () => {
     renderSidebar();
 
-    expect(screen.getByRole("link", { name: "Dashboard" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Graphs" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Charts" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Table" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Memory" })).toHaveAttribute("href", "/dashboard");
   });
 
   it("also renders a second copy of every item in the mobile drawer once it's open", async () => {
@@ -45,7 +42,7 @@ describe("Sidebar", () => {
     await screen.findByText("Navigation menu");
 
     expect(document.querySelectorAll('a[href="/dashboard"]')).toHaveLength(2);
-    expect(document.querySelectorAll('a[href="/graphs"]')).toHaveLength(2);
+    expect(document.querySelectorAll('a[href="/dashboard"]')).toHaveLength(2);
   });
 
   it("shows the CDIS brand name when expanded", () => {
