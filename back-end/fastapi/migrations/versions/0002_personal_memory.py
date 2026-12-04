@@ -1,6 +1,7 @@
 """Add personal memory nodes, relationships and sessions."""
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy import inspect
 
 revision = "0002_personal_memory"
 down_revision = "0001_initial"
@@ -8,10 +9,17 @@ branch_labels = None
 depends_on = None
 
 def upgrade():
+    # The existing users table may predate this migration and can have a
+    # different VARCHAR charset/collation from the database defaults. MySQL
+    # requires FK string columns to match the referenced column exactly.
+    bind = op.get_bind()
+    users_columns = inspect(bind).get_columns("users")
+    user_id_type = next(column["type"] for column in users_columns if column["name"] == "id")
+
     op.create_table(
         "memory_nodes",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("ownerId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("ownerId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("nodeType", sa.String(40), nullable=False, server_default="thing"),
         sa.Column("title", sa.String(240), nullable=False),
         sa.Column("description", sa.Text(), nullable=True),
@@ -26,7 +34,7 @@ def upgrade():
     op.create_table(
         "memory_relationships",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("ownerId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("ownerId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("sourceNodeId", sa.String(36), sa.ForeignKey("memory_nodes.id", ondelete="CASCADE"), nullable=False),
         sa.Column("targetNodeId", sa.String(36), sa.ForeignKey("memory_nodes.id", ondelete="CASCADE"), nullable=False),
         sa.Column("relationshipType", sa.String(60), nullable=False, server_default="related to"),
@@ -42,7 +50,7 @@ def upgrade():
     op.create_table(
         "memory_sessions",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("ownerId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("ownerId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("nodeId", sa.String(36), sa.ForeignKey("memory_nodes.id", ondelete="SET NULL"), nullable=True),
         sa.Column("title", sa.String(240), nullable=False),
         sa.Column("startedAt", sa.DateTime(), nullable=False),
