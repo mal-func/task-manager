@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -119,6 +119,13 @@ async def delete_node(
     node = await db.scalar(select(MemoryNode).where(MemoryNode.id == node_id, MemoryNode.owner_id == user.id))
     if node is None:
         raise HTTPException(404, detail=("NOT_FOUND", "Memory item not found."))
+    await db.execute(delete(MemoryRelationship).where(
+        MemoryRelationship.owner_id == user.id,
+        (MemoryRelationship.source_node_id == node_id) | (MemoryRelationship.target_node_id == node_id),
+    ))
+    await db.execute(update(MemorySession).where(
+        MemorySession.owner_id == user.id, MemorySession.node_id == node_id
+    ).values(node_id=None))
     await db.delete(node)
     await db.commit()
     return success({"deleted": True, "id": node_id})
