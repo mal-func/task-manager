@@ -175,6 +175,11 @@ async def create_session(
     _csrf: None = Depends(require_csrf),
     db: AsyncSession = Depends(get_db),
 ):
+    active = await db.scalar(select(MemorySession.id).where(
+        MemorySession.owner_id == user.id, MemorySession.ended_at.is_(None)
+    ))
+    if active:
+        raise HTTPException(409, detail=("SESSION_ALREADY_ACTIVE", "Finish the current session before starting another."))
     if payload.node_id:
         node = await db.scalar(select(MemoryNode.id).where(
             MemoryNode.id == payload.node_id, MemoryNode.owner_id == user.id
