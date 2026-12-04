@@ -15,3 +15,12 @@ def test_join_table_lookup_indexes_exist():
     role_permission_indexes = {index.name for index in Base.metadata.tables["role_permissions"].indexes}
     assert "ix_user_roles_roleId" in user_role_indexes
     assert "ix_role_permissions_permissionId" in role_permission_indexes
+
+def test_personal_memory_tables_and_indexes_exist():
+    nodes = Base.metadata.tables["memory_nodes"]
+    relationships = Base.metadata.tables["memory_relationships"]
+    sessions = Base.metadata.tables["memory_sessions"]
+    assert {"ownerId", "nodeType", "title", "properties"} <= set(nodes.c.keys())
+    assert {"sourceNodeId", "targetNodeId", "relationshipType"} <= set(relationships.c.keys())
+    assert {"nodeId", "startedAt", "endedAt", "contextBefore", "nextStep"} <= set(sessions.c.keys())
+    assert "uq_memory_relationship" in {constraint.name for constraint in relationships.constraints}
