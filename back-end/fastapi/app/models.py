@@ -63,7 +63,7 @@ class RefreshToken(Base):
 
 class MemoryNode(Base):
     __tablename__ = "memory_nodes"
-    __table_args__ = (Index("ix_memory_nodes_owner_type", "owner_id", "node_type"), Index("ix_memory_nodes_owner_updated", "owner_id", "updated_at"))
+    __table_args__ = (Index("ix_memory_nodes_owner_type", "ownerId", "nodeType"), Index("ix_memory_nodes_owner_updated", "ownerId", "updatedAt"))
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     owner_id: Mapped[str] = mapped_column("ownerId", ForeignKey("users.id", ondelete="CASCADE"), index=True)
     node_type: Mapped[str] = mapped_column("nodeType", String(40), default="thing")
@@ -77,7 +77,7 @@ class MemoryNode(Base):
 
 class MemoryRelationship(Base):
     __tablename__ = "memory_relationships"
-    __table_args__ = (Index("ix_memory_relationships_owner_source", "owner_id", "source_node_id"), Index("ix_memory_relationships_owner_target", "owner_id", "target_node_id"), UniqueConstraint("owner_id", "source_node_id", "target_node_id", "relationship_type", name="uq_memory_relationship"))
+    __table_args__ = (Index("ix_memory_relationships_owner_source", "ownerId", "sourceNodeId"), Index("ix_memory_relationships_owner_target", "ownerId", "targetNodeId"), UniqueConstraint("ownerId", "sourceNodeId", "targetNodeId", "relationshipType", name="uq_memory_relationship"))
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     owner_id: Mapped[str] = mapped_column("ownerId", ForeignKey("users.id", ondelete="CASCADE"), index=True)
     source_node_id: Mapped[str] = mapped_column("sourceNodeId", ForeignKey("memory_nodes.id", ondelete="CASCADE"), index=True)
@@ -89,7 +89,7 @@ class MemoryRelationship(Base):
 
 class MemorySession(Base):
     __tablename__ = "memory_sessions"
-    __table_args__ = (Index("ix_memory_sessions_owner_started", "owner_id", "started_at"),)
+    __table_args__ = (Index("ix_memory_sessions_owner_started", "ownerId", "startedAt"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     owner_id: Mapped[str] = mapped_column("ownerId", ForeignKey("users.id", ondelete="CASCADE"), index=True)
     node_id: Mapped[str | None] = mapped_column("nodeId", ForeignKey("memory_nodes.id", ondelete="SET NULL"), nullable=True, index=True)
