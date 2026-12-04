@@ -1,80 +1,118 @@
 import { useMemo, useState } from "react";
-import { Activity, ArrowRight, BookOpen, Check, ChevronRight, Circle, Dumbbell, FolderKanban, Heart, Lightbulb, Music2, Plus, Search, Sparkles, Target, Timer, X } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Activity, ArrowLeft, ArrowRight, BookOpen, Check, Clock3, Compass,
+  FolderKanban, GitBranch, Link2, ListTodo, Network, Plus, Search,
+  Sparkles, Timer, Trash2, X, Zap,
+} from "lucide-react";
+import { memoryApi, type MemoryNode, type MemorySession } from "../api/memoryApi";
 
-type Tab = "Home" | "Spaces" | "Resources" | "Milestones";
-type Action = { id:number; title:string; activity:string; area:string; done:boolean; priority:string; due:string };
-type Moment = { id:number; title:string; date:string; note:string };
-
-const initialActions:Action[] = [
-  {id:1,title:"Read two papers on emotion regulation",activity:"PhD research",area:"Research",done:false,priority:"High",due:"Today"},
-  {id:2,title:"Write a short methods outline",activity:"PhD research",area:"Research",done:false,priority:"Medium",due:"Today"},
-  {id:3,title:"Practice chord transitions for 20 minutes",activity:"Guitar",area:"Music",done:true,priority:"Low",due:"Tomorrow"},
-];
-const activities = [
-  {name:"PhD research",area:"Research",desc:"Reading, thinking, writing and developing your research.",next:"Review emotion regulation models",progress:62,icon:BookOpen,tone:"violet",checkpoint:"Literature map · emotion regulation"},
-  {name:"Guitar",area:"Music",desc:"Practice, learn songs and build fluency over time.",next:"Practice chord transitions",progress:38,icon:Music2,tone:"orange",checkpoint:"Open chord transitions"},
-  {name:"Strength training",area:"Health",desc:"Movement, strength and recovery.",next:"Plan the next gym session",progress:45,icon:Dumbbell,tone:"green",checkpoint:"Upper-body session"},
-  {name:"Personal admin",area:"Personal",desc:"The practical tasks that keep life moving.",next:"Sort pending paperwork",progress:20,icon:FolderKanban,tone:"blue",checkpoint:"Pending paperwork"},
-];
-const areas = [{name:"Research",tone:"violet",icon:BookOpen},{name:"Music",tone:"orange",icon:Music2},{name:"Health",tone:"green",icon:Heart},{name:"Personal",tone:"blue",icon:FolderKanban}];
+type View = "Home" | "Explore" | "Threads" | "Timeline";
+type Modal = "node" | "relationship" | "finish-session" | null;
+const nodeTypes = ["pursuit", "subject", "topic", "project", "activity", "resource", "idea", "person", "place", "event", "task", "thing"];
+const relationTypes = ["related to", "part of", "contains", "uses", "relevant to", "inspired by", "continues", "references", "prerequisite for", "created during"];
+const typeColors: Record<string,string> = {
+  pursuit:"#7c8f79", subject:"#8980b7", topic:"#a49acb", project:"#c18d62",
+  activity:"#6f9a9a", resource:"#7897b3", idea:"#c28b9c", person:"#ad986d",
+  place:"#8097a8", event:"#9a8d78", task:"#779b80", thing:"#8d958c",
+};
+const typeIcon = (type:string) => {
+  if (["subject","topic","idea"].includes(type)) return BookOpen;
+  if (["project","pursuit"].includes(type)) return FolderKanban;
+  if (type==="task") return ListTodo;
+  if (type==="activity") return Activity;
+  if (type==="resource") return BookOpen;
+  return Sparkles;
+};
+const formatDate = (value:string) => new Date(value).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});
+const relative = (value:string) => {
+  const days=Math.floor((Date.now()-new Date(value).getTime())/86400000);
+  if(days<=0)return "Today";
+  if(days===1)return "Yesterday";
+  if(days<7)return days+" days ago";
+  if(days<30)return Math.floor(days/7)+" weeks ago";
+  if(days<365)return Math.floor(days/30)+" months ago";
+  return Math.floor(days/365)+" years ago";
+};
 
 export default function DashboardPage() {
-  const [tab,setTab] = useState<Tab>("Home");
-  const [actions,setActions] = useState(initialActions);
-  const [moments,setMoments] = useState<Moment[]>([
-    {id:1,title:"Started shaping a new research direction",date:"Nov 28, 2026",note:"A useful shift in how the project is framed."},
-    {id:2,title:"Published the CDIS template package",date:"Nov 20, 2026",note:"A small tool made usable by other people."},
-  ]);
-  const [selected,setSelected] = useState<string|null>(null);
-  const [modal,setModal] = useState<"action"|"moment"|null>(null);
-  const [draft,setDraft] = useState("");
-  const [search,setSearch] = useState("");
-  const [session,setSession] = useState(false);
-  const [view,setView] = useState<"Activities"|"Actions"|"Areas">("Activities");
-  const [notice,setNotice] = useState("");
-  const done = actions.filter(a=>a.done).length;
-  const filtered = useMemo(()=>actions.filter(a=>(a.title+" "+a.activity+" "+a.area).toLowerCase().includes(search.toLowerCase())),[actions,search]);
-  const add = () => {
-    if(!draft.trim()) return;
-    if(modal==="action") setActions(prev=>[{id:Date.now(),title:draft.trim(),activity:selected||"Personal admin",area:selected?activities.find(a=>a.name===selected)?.area||"Personal":"Personal",done:false,priority:"Medium",due:"Anytime"},...prev]);
-    if(modal==="moment") setMoments(prev=>[{id:Date.now(),title:draft.trim(),date:new Date().toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}),note:"Added just now."},...prev]);
-    setDraft("");setModal(null);setNotice(modal==="action"?"Action added":"Moment saved");window.setTimeout(()=>setNotice(""),2200);
-  };
-  const toggle = (id:number)=>setActions(prev=>prev.map(a=>a.id===id?{...a,done:!a.done}:a));
-  const openActivity=(name:string)=>{setSelected(name);setTab("Spaces");};
-  const heading = tab==="Home"?"A little more intentional, every day.":tab;
-  return <div className="perosna">
-    <aside className="p-sidebar">
-      <div className="p-brand"><div className="p-mark"><span/></div><div><b>PerOSna</b><small>YOUR PERSONAL OPERATING SYSTEM</small></div></div>
-      <div className="p-nav-label">WORKSPACE</div>
-      <nav>{(["Home","Spaces","Resources","Milestones"] as Tab[]).map((item,i)=>{const Icon=[Activity,FolderKanban,Target,Sparkles][i];return <button key={item} className={tab===item?"active":""} onClick={()=>{setTab(item);setSelected(null)}}><Icon size={17}/>{item}{item==="Spaces"&&<span className="p-count">4</span>}</button>})}</nav>
-      <div className="p-divider"/>
-      <div className="p-nav-label">LIFE AREAS</div>
-      <div className="p-area-nav">{areas.map(a=><button key={a.name} onClick={()=>{setTab("Spaces");setView("Areas");setSelected(null)}}><i className={a.tone}/>{a.name}</button>)}</div>
-      <div className="p-side-bottom"><div className="p-week"><Sparkles size={17}/><div><b>Make room for what matters</b><small>Small steps count, too.</small></div></div><div className="p-profile"><div className="p-avatar">M</div><div><b>Your workspace</b><small>Personal account</small></div></div></div>
+  const client=useQueryClient();
+  const graphQuery=useQuery({queryKey:["memory-graph"],queryFn:memoryApi.getGraph});
+  const graph=graphQuery.data;
+  const nodes=graph?.nodes??[];
+  const relationships=graph?.relationships??[];
+  const sessions=graph?.sessions??[];
+  const [view,setView]=useState<View>("Home");
+  const [selectedId,setSelectedId]=useState<string|null>(null);
+  const [modal,setModal]=useState<Modal>(null);
+  const [search,setSearch]=useState("");
+  const [nodeTitle,setNodeTitle]=useState("");
+  const [nodeType,setNodeType]=useState("pursuit");
+  const [nodeDescription,setNodeDescription]=useState("");
+  const [sourceId,setSourceId]=useState("");
+  const [targetId,setTargetId]=useState("");
+  const [relationType,setRelationType]=useState("related to");
+  const [activeSession,setActiveSession]=useState<MemorySession|null>(null);
+  const [sessionNotes,setSessionNotes]=useState("");
+  const [nextStep,setNextStep]=useState("");
+  const [notice,setNotice]=useState("");
+  const selected=nodes.find(n=>n.id===selectedId)??null;
+  const filtered=useMemo(()=>nodes.filter(n=>(n.title+" "+n.type+" "+(n.description??"")).toLowerCase().includes(search.toLowerCase())),[nodes,search]);
+  const invalidate=()=>client.invalidateQueries({queryKey:["memory-graph"]});
+  const createNode=useMutation({mutationFn:memoryApi.createNode,onSuccess:async({node})=>{await invalidate();setSelectedId(node.id);setModal(null);setNodeTitle("");setNodeDescription("");flash("Added to your memory");}});
+  const createRelationship=useMutation({mutationFn:memoryApi.createRelationship,onSuccess:async()=>{await invalidate();setModal(null);flash("Connection created");}});
+  const deleteRelationship=useMutation({mutationFn:memoryApi.deleteRelationship,onSuccess:invalidate});
+  const deleteNode=useMutation({mutationFn:memoryApi.deleteNode,onSuccess:async()=>{await invalidate();setSelectedId(null);flash("Item deleted");}});
+  const startSession=useMutation({mutationFn:memoryApi.createSession,onSuccess:async({session})=>{await invalidate();setActiveSession(session);flash("Session started");}});
+  const finishSession=useMutation({mutationFn:({id,...payload}:{id:string;ended_at:string;notes:string;next_step:string})=>memoryApi.updateSession(id,payload),onSuccess:async()=>{await invalidate();setActiveSession(null);setModal(null);setSessionNotes("");setNextStep("");flash("Context saved for next time");}});
+  function flash(message:string){setNotice(message);window.setTimeout(()=>setNotice(""),2400);}
+  function openNodeModal(){setNodeTitle("");setNodeDescription("");setNodeType("pursuit");setModal("node");}
+  function openRelationshipModal(){setSourceId(selectedId??nodes[0]?.id??"");setTargetId(nodes.find(n=>n.id!==selectedId)?.id??"");setRelationType("related to");setModal("relationship");}
+  function beginSession(node:MemoryNode){startSession.mutate({node_id:node.id,title:node.title,started_at:new Date().toISOString(),context_before:node.description??undefined});}
+  const recentNodes=[...nodes].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,5);
+  const recentSessions=[...sessions].slice(0,5);
+  const activeThreads=nodes.filter(n=>["pursuit","project","subject","activity"].includes(n.type));
+  const selectedEdges=selected?relationships.filter(e=>e.sourceId===selected.id||e.targetId===selected.id):[];
+  const selectedSessions=selected?sessions.filter(s=>s.nodeId===selected.id):[];
+  const nodePosition=(index:number,total:number)=>{const angle=(Math.PI*2*index/Math.max(total,1))-Math.PI/2;const radius=total<=3?120:Math.min(190,105+total*7);return {x:50+Math.cos(angle)*radius/4.9,y:50+Math.sin(angle)*radius/2.5};};
+  if(graphQuery.isPending)return <div className="memory-app"><div className="memory-loading"><div className="memory-spinner"/><span>Opening your memory…</span></div></div>;
+  if(graphQuery.isError)return <div className="memory-app"><div className="memory-error"><h2>Couldn't load your memory</h2><p>{graphQuery.error.message}</p><button className="m-primary" onClick={()=>graphQuery.refetch()}>Try again</button></div></div>;
+  return <div className="memory-app">
+    <aside className="memory-sidebar">
+      <div className="memory-brand"><div className="memory-mark"><Network size={19}/></div><div><b>PerOSna</b><small>YOUR PERSONAL MEMORY</small></div></div>
+      <div className="memory-nav-label">YOUR SPACE</div>
+      <nav>{([{name:"Home",icon:Activity},{name:"Explore",icon:Compass},{name:"Threads",icon:GitBranch},{name:"Timeline",icon:Clock3}] as const).map(item=><button key={item.name} className={view===item.name?"active":""} onClick={()=>{setView(item.name);setSelectedId(null);}}><item.icon size={17}/>{item.name}</button>)}</nav>
+      <div className="memory-sidebar-bottom"><div className="memory-thought"><Sparkles size={16}/><b>Nothing needs to be perfectly organized.</b><span>Capture it now. Connect it when it makes sense.</span></div><div className="memory-user"><div className="memory-avatar">M</div><div><b>Your workspace</b><small>Personal memory</small></div></div></div>
     </aside>
-    <main className="p-main">
-      <header className="p-topbar"><div className="p-crumb">Workspace <ChevronRight size={13}/><b>{tab}</b></div><div className="p-top-right"><label className="p-search"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search actions..."/></label><div className="p-avatar small">M</div></div></header>
-      <div className="p-content">
-        {tab==="Home"&&<><div className="p-welcome"><div><div className="p-eyebrow">FRIDAY, DECEMBER 4, 2026</div><h1>{heading}</h1><p>A calm overview of the things you're giving time and attention to.</p></div><button className="p-primary" onClick={()=>{setModal("action");setDraft("")}}><Plus size={16}/> Capture an action</button></div>
-          <div className="p-home-grid"><section className="p-main-col">
-            <div className="p-focus"><div className="p-focus-head"><span><i/> CURRENT FOCUS</span><button onClick={()=>openActivity("PhD research")}>Open space <ArrowRight size={14}/></button></div><div className="p-focus-body"><div className="p-focus-icon"><Lightbulb size={22}/></div><div><div className="p-eyebrow">RESEARCH · PRIMARY PURSUIT</div><h2>PhD research</h2><p>Understanding emotion regulation and how people make sense of their experiences.</p></div></div><div className="p-progress-row"><div><span>Activity progress</span><b>62%</b></div><div className="p-progress"><i style={{width:"62%"}}/></div></div></div>
-            <div className="p-section"><div className="p-section-head"><div><div className="p-eyebrow">PICK UP THE THREAD</div><h2>Continue where you left off</h2><p>Your ongoing pursuits, with context still attached.</p></div><button className="p-text" onClick={()=>setTab("Spaces")}>All spaces <ArrowRight size={14}/></button></div><div className="p-continue">{activities.slice(0,3).map(a=><button key={a.name} onClick={()=>openActivity(a.name)}><div className={"p-activity-icon "+a.tone}><a.icon size={19}/></div><div><b>{a.name}</b><span>{a.area} · Next: {a.next}</span></div><ChevronRight size={17}/></button>)}</div></div>
-            <div className="p-section"><div className="p-section-head"><div><div className="p-eyebrow">A FEW THINGS IN MOTION</div><h2>Today's timeline</h2><p>A lightweight view of what's on your plate.</p></div></div><div className="p-timeline"><div className="p-time"><b>NOW</b><i/><div><strong>PhD research</strong><span>Deep work · Literature review</span></div><time>10:30 AM</time></div><div className="p-time"><b>UP NEXT</b><i/><div><strong>{actions.find(a=>!a.done)?.title||"Keep the day open"}</strong><span>Research · Focus block</span></div><time>2:00 PM</time></div><div className="p-time muted"><b>LATER</b><i/><div><strong>Guitar practice</strong><span>Music · Personal time</span></div><time>6:00 PM</time></div></div></div>
-            <div className="p-section"><div className="p-section-head"><div><div className="p-eyebrow">ON YOUR PLATE</div><h2>Open actions</h2><p>The next small steps, not the whole backlog.</p></div><button className="p-text" onClick={()=>{setTab("Spaces");setView("Actions")}}>All actions <ArrowRight size={14}/></button></div><div className="p-action-list">{actions.slice(0,3).map(a=><ActionRow key={a.id} action={a} toggle={toggle}/>)}</div></div>
-          </section><aside className="p-right-col"><div className="p-card"><div className="p-card-head"><div><div className="p-eyebrow">LIFE, LATELY</div><h3>Recent moments</h3></div><button className="p-round" onClick={()=>{setModal("moment");setDraft("")}}><Plus size={17}/></button></div>{moments.slice(0,3).map(m=><div className="p-moment" key={m.id}><time>{m.date}</time><b>{m.title}</b><span>{m.note}</span></div>)}<button className="p-card-link" onClick={()=>setTab("Milestones")}>View your timeline <ArrowRight size={14}/></button></div>
-            <div className="p-reflect"><Sparkles size={18}/><div className="p-eyebrow">A MOMENT TO REFLECT</div><h3>What felt meaningful this week?</h3><p>Not everything valuable needs to be measured. Notice what stayed with you.</p><button onClick={()=>{setModal("moment");setDraft("")}}>Save a reflection <ArrowRight size={14}/></button></div>
-            <div className="p-card"><div className="p-card-head"><div><div className="p-eyebrow">YOUR ATTENTION</div><h3>Life at a glance</h3></div></div><div className="p-bars">{areas.map((a,i)=><div key={a.name}><span><i className={a.tone}/>{a.name}</span><div className="p-progress"><i className={a.tone} style={{width:[60,19,14,7][i]+"%"}}/></div><b>{[60,19,14,7][i]}%</b></div>)}</div><button className="p-card-link" onClick={()=>setTab("Resources")}>Explore allocation <ArrowRight size={14}/></button></div>
-            <div className="p-gentle"><b>Keep the thread alive.</b><span>Small returns to what matters add up over time.</span></div>
-          </aside></div></>}
-        {tab==="Spaces"&&<><div className="p-welcome"><div><div className="p-eyebrow">YOUR WORKING LIFE</div><h1>{selected||"Spaces"}</h1><p>{selected?activities.find(a=>a.name===selected)?.desc:"The pursuits and areas that give shape to your days."}</p></div><button className="p-primary" onClick={()=>{setModal("action");setDraft("")}}><Plus size={16}/> New action</button></div>{selected?<><button className="p-back" onClick={()=>{setSelected(null);setSession(false)}}>← All spaces</button><div className="p-detail-hero"><div className="p-activity-icon violet"><BookOpen size={23}/></div><div><div className="p-eyebrow">RESEARCH · ACTIVITY</div><h2>{selected}</h2><p>{activities.find(a=>a.name===selected)?.desc}</p></div></div><div className="p-detail-grid"><div className="p-card"><div className="p-eyebrow">LAST CHECKPOINT</div><h3>{activities.find(a=>a.name===selected)?.checkpoint}</h3><p>Pick up from here when you're ready.</p><button className="p-primary" onClick={()=>setSession(!session)}><Timer size={16}/>{session?"End session":"Start a session"}</button>{session&&<small className="p-session">Session in progress. Save a checkpoint when you finish.</small>}</div><div className="p-card"><div className="p-eyebrow">PROGRESS</div><h2>{activities.find(a=>a.name===selected)?.progress}%</h2><div className="p-progress"><i style={{width:(activities.find(a=>a.name===selected)?.progress||0)+"%"}}/></div><p>{actions.filter(a=>a.activity===selected).length} actions attached to this activity.</p></div></div><div className="p-section"><div className="p-section-head"><h2>Actions in this activity</h2></div><div className="p-action-list">{actions.filter(a=>a.activity===selected).map(a=><ActionRow key={a.id} action={a} toggle={toggle}/>)}</div></div></>:<><div className="p-tabs">{(["Activities","Actions","Areas"] as const).map(v=><button className={view===v?"selected":""} onClick={()=>setView(v)} key={v}>{v}</button>)}</div>{view==="Activities"&&<div className="p-activity-grid">{activities.map(a=><button className="p-space-card" onClick={()=>setSelected(a.name)} key={a.name}><div className="p-card-head"><div className={"p-activity-icon "+a.tone}><a.icon size={20}/></div><span className="p-pill">{a.area}</span></div><h3>{a.name}</h3><p>{a.desc}</p><div className="p-progress"><i style={{width:a.progress+"%"}}/></div><small>NEXT · {a.next}</small></button>)}</div>}{view==="Actions"&&<div className="p-action-list">{filtered.map(a=><ActionRow key={a.id} action={a} toggle={toggle}/>)}</div>}{view==="Areas"&&<div className="p-activity-grid">{areas.map(a=><div className="p-space-card" key={a.name}><div className="p-card-head"><div className={"p-activity-icon "+a.tone}><a.icon size={20}/></div></div><h3>{a.name}</h3><p>Activities, routines and moments connected to {a.name.toLowerCase()}.</p></div>)}</div>}</>}</>}
-        {tab==="Resources"&&<><div className="p-welcome"><div><div className="p-eyebrow">YOUR FINITE RESOURCES</div><h1>Resources</h1><p>A clearer picture of where your time, energy and attention go.</p></div></div><div className="p-metric-grid"><Metric label="Tracked time" value="30h 25m" note="Illustrative data"/><Metric label="Focus sessions" value="18" note="Across 4 activities"/><Metric label="Active days" value="5 of 7" note="Most active Tuesday"/></div><div className="p-card p-resource"><div className="p-eyebrow">TIME ALLOCATION · ILLUSTRATIVE DATA</div><h2>Where your week went</h2><div className="p-donut-layout"><div className="p-donut"><div><b>30.4</b><span>hours tracked</span></div></div><div className="p-legend">{areas.map((a,i)=><div key={a.name}><i className={a.tone}/>{a.name}<b>{["12h 45m","7h 18m","6h 22m","4h"][i]}</b></div>)}</div></div><p className="p-note">Numbers are context, not a score. Time allocation can help you notice patterns; it can't tell you whether a week was meaningful or well spent.</p></div></>}
-        {tab==="Milestones"&&<><div className="p-welcome"><div><div className="p-eyebrow">THE STORY SO FAR</div><h1>Milestones</h1><p>A record of things that mattered, not just things you completed.</p></div><button className="p-primary" onClick={()=>{setModal("moment");setDraft("")}}><Plus size={16}/> Add a moment</button></div><div className="p-reflect"><Sparkles size={18}/><h3>Look how far you've come.</h3><p>A life is made of small moments that add up to something larger.</p></div><h2 className="p-year">2026 <small>{moments.length} meaningful moments</small></h2><div className="p-milestones">{moments.map(m=><div key={m.id}><time>{m.date}</time><i/><section><h3>{m.title}</h3><p>{m.note}</p></section></div>)}</div></>}
+    <main className="memory-main">
+      <header className="memory-topbar"><div className="memory-breadcrumb">PerOSna <span>/</span> {view}</div><div className="memory-top-actions"><label className="memory-search"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Find anything…"/></label><button className="m-primary" onClick={openNodeModal}><Plus size={15}/> Capture</button></div></header>
+      <div className="memory-content">
+        {view==="Home"&&<><div className="memory-welcome"><div><div className="m-eyebrow">YOUR PERSONAL MEMORY</div><h1>Pick up any thread.</h1><p>Your pursuits, ideas and unfinished thoughts — kept in context, ready when you are.</p></div><button className="m-primary" onClick={openNodeModal}><Plus size={16}/> Capture something</button></div>
+          <div className="memory-home-grid"><section className="memory-main-col">
+            <div className="m-section-head"><div><div className="m-eyebrow">RETURN TO SOMETHING</div><h2>Threads you can pick up</h2><p>There is no limit to how many things you can keep alive.</p></div><button className="m-link" onClick={()=>setView("Threads")}>All threads <ArrowRight size={14}/></button></div>
+            {activeThreads.length===0?<Empty title="Your first thread starts here" text="Add a pursuit, subject, project or anything you want to keep track of. It doesn't need a predefined structure." action="Create your first item" onAction={openNodeModal}/>:<div className="memory-thread-list">{activeThreads.slice(0,6).map(n=><button key={n.id} className="memory-thread-row" onClick={()=>{setSelectedId(n.id);setView("Explore");}}><span className="m-node-dot" style={{background:typeColors[n.type]??typeColors.thing}}/><span className="m-thread-copy"><b>{n.title}</b><small>{n.type} · Updated {relative(n.updatedAt)}</small></span><ArrowRight size={15}/></button>)}</div>}
+            <div className="m-section-head m-space-top"><div><div className="m-eyebrow">RECENTLY TOUCHED</div><h2>Recent memory</h2><p>Things you've added or returned to recently.</p></div><button className="m-link" onClick={()=>setView("Explore")}>Explore all <ArrowRight size={14}/></button></div>
+            <div className="memory-recent-grid">{recentNodes.slice(0,4).map(n=><button key={n.id} className="memory-recent-card" onClick={()=>{setSelectedId(n.id);setView("Explore");}}><span className="m-card-type" style={{color:typeColors[n.type]??typeColors.thing}}>{n.type}</span><b>{n.title}</b><small>{relative(n.updatedAt)}</small></button>)}</div>
+          </section><aside className="memory-home-aside"><div className="m-side-card"><div className="m-eyebrow">YOUR MEMORY</div><div className="m-stats"><div><b>{nodes.length}</b><span>Things</span></div><div><b>{relationships.length}</b><span>Connections</span></div><div><b>{sessions.length}</b><span>Sessions</span></div></div><div className="m-card-rule"/><p>Let your memory grow naturally. You can connect things now or later.</p></div><div className="m-side-card"><div className="m-side-title"><div><div className="m-eyebrow">RECENT SESSIONS</div><h3>Where you left off</h3></div><Clock3 size={17}/></div>{recentSessions.length===0?<p className="m-muted">Your sessions and re-entry notes will appear here.</p>:recentSessions.map(s=><button className="m-session-row" key={s.id} onClick={()=>{if(s.nodeId){setSelectedId(s.nodeId);setView("Explore");}}}><b>{s.title}</b><small>{formatDate(s.startedAt)}{s.nextStep?" · Next: "+s.nextStep:""}</small></button>)}</div><div className="m-gentle"><Zap size={17}/><b>Follow curiosity.</b><span>Nothing here needs to be finished to be worth keeping.</span></div></aside></div>
+        </>}
+        {view==="Explore"&&<><div className="memory-view-heading"><div><div className="m-eyebrow">YOUR CONNECTED MEMORY</div><h1>Explore</h1><p>Move between things and follow the connections that matter.</p></div><div className="memory-heading-actions"><button className="m-secondary" onClick={openRelationshipModal} disabled={nodes.length<2}><Link2 size={15}/> Connect</button><button className="m-primary" onClick={openNodeModal}><Plus size={15}/> Add item</button></div></div>
+          <div className="memory-explore-layout"><section className="memory-graph-panel"><div className="memory-panel-head"><div><b>Memory map</b><small>{filtered.length} items · {relationships.length} connections</small></div><span>SELECT AN ITEM TO OPEN ITS CONTEXT</span></div>{filtered.length===0?<Empty title={search?"No matching items":"Your map is waiting"} text={search?"Try another search term.":"Create a few things and connect them. Your memory map will take shape as you use it."} action="Add your first item" onAction={openNodeModal}/>:<div className="memory-map" style={{minHeight:Math.max(440,Math.ceil(filtered.length/4)*120)}}><svg className="memory-map-lines" viewBox="0 0 100 100" preserveAspectRatio="none">{relationships.map(edge=>{const a=filtered.findIndex(n=>n.id===edge.sourceId);const b=filtered.findIndex(n=>n.id===edge.targetId);if(a<0||b<0)return null;const p1=nodePosition(a,filtered.length),p2=nodePosition(b,filtered.length);return <line key={edge.id} x1={p1.x+"%"} y1={p1.y+"%"} x2={p2.x+"%"} y2={p2.y+"%"} />;})}</svg>{filtered.map((node,i)=>{const pos=nodePosition(i,filtered.length);const Icon=typeIcon(node.type);return <button key={node.id} className={"memory-map-node "+(selectedId===node.id?"selected":"")} style={{left:pos.x+"%",top:pos.y+"%",borderColor:typeColors[node.type]??typeColors.thing}} onClick={()=>setSelectedId(node.id)}><span style={{background:typeColors[node.type]??typeColors.thing}}><Icon size={15}/></span><b>{node.title}</b><small>{node.type}</small></button>;})}</div>}</section>
+            <aside className="memory-detail-panel">{selected?<><div className="memory-detail-top"><button className="m-back" onClick={()=>setSelectedId(null)}><ArrowLeft size={14}/> All items</button><button className="m-icon-button" onClick={()=>deleteNode.mutate(selected.id)} title="Delete item"><Trash2 size={15}/></button></div><div className="m-detail-type" style={{color:typeColors[selected.type]??typeColors.thing}}>{selected.type}</div><h2>{selected.title}</h2><p className="m-detail-description">{selected.description||"No description yet. Add a little context to make returning to this easier."}</p><button className="m-primary m-resume" onClick={()=>beginSession(selected)} disabled={!!activeSession||startSession.isPending}><Timer size={15}/>{activeSession?"Session already running":"Start a session"}</button>{activeSession&&<p className="m-active-session">Session in progress: {activeSession.title}</p>}<div className="m-detail-section"><div className="m-detail-heading"><b>Connections</b><button onClick={openRelationshipModal}><Plus size={14}/> Connect</button></div>{selectedEdges.length===0?<p className="m-muted">No connections yet. Connect this to a subject, resource, project or anything relevant.</p>:selectedEdges.map(e=>{const other=nodes.find(n=>n.id===(e.sourceId===selected.id?e.targetId:e.sourceId));return other?<div className="m-connection" key={e.id}><span className="m-node-dot" style={{background:typeColors[other.type]??typeColors.thing}}/><div><b>{other.title}</b><small>{e.type}</small></div><button onClick={()=>deleteRelationship.mutate(e.id)} title="Remove connection"><X size={13}/></button></div>:null;})}</div><div className="m-detail-section"><b>Recent sessions</b>{selectedSessions.length===0?<p className="m-muted">No sessions recorded yet.</p>:selectedSessions.slice(0,4).map(s=><div className="m-past-session" key={s.id}><time>{formatDate(s.startedAt)}</time><b>{s.title}</b>{s.notes&&<p>{s.notes}</p>}{s.nextStep&&<small>Next: {s.nextStep}</small>}</div>)}</div><div className="m-detail-footer"><span>Updated {relative(selected.updatedAt)}</span><button onClick={()=>deleteNode.mutate(selected.id)}>Delete item</button></div></>:<div className="memory-detail-empty"><Network size={25}/><b>Select something to explore</b><p>Its description, connections and previous sessions will appear here.</p><button className="m-secondary" onClick={openNodeModal}><Plus size={14}/> Add a new item</button></div>}</aside></div>
+        </>}
+        {view==="Threads"&&<><div className="memory-view-heading"><div><div className="m-eyebrow">ONGOING PURSUITS</div><h1>Threads</h1><p>Keep many interests alive without forcing them into a priority queue.</p></div><button className="m-primary" onClick={openNodeModal}><Plus size={15}/> New thread</button></div><div className="memory-thread-grid">{activeThreads.map(n=><button className="memory-thread-card" key={n.id} onClick={()=>{setSelectedId(n.id);setView("Explore");}}><span className="m-card-type" style={{color:typeColors[n.type]??typeColors.thing}}>{n.type}</span><b>{n.title}</b><p>{n.description||"No context added yet."}</p><small>Updated {relative(n.updatedAt)} <ArrowRight size={13}/></small></button>)}</div>{activeThreads.length===0&&<Empty title="No threads yet" text="Create a pursuit, subject, project or activity. You can keep as many going as you like." action="Create a thread" onAction={openNodeModal}/>}</>}
+        {view==="Timeline"&&<><div className="memory-view-heading"><div><div className="m-eyebrow">YOUR HISTORY</div><h1>Timeline</h1><p>Previous sessions and the context you left behind.</p></div></div>{sessions.length===0?<Empty title="Your history starts with a session" text="Start a session from any item. When you finish, save what happened and what you want to remember for next time." action="Explore your memory" onAction={()=>setView("Explore")}/>:<div className="memory-timeline">{sessions.map(s=><div className="memory-timeline-entry" key={s.id}><time>{formatDate(s.startedAt)}</time><i/><section><b>{s.title}</b><small>{s.endedAt? "Session completed":"Session started"} · {relative(s.startedAt)}</small>{s.contextBefore&&<p>Before: {s.contextBefore}</p>}{s.notes&&<p>{s.notes}</p>}{s.nextStep&&<div className="m-next-step">Re-entry point: {s.nextStep}</div>}{s.nodeId&&<button onClick={()=>{setSelectedId(s.nodeId);setView("Explore");}}>Open connected item <ArrowRight size={13}/></button>}</section></div>)}</div>}</>}
       </div>
     </main>
-    {modal&&<div className="p-modal-backdrop" onClick={()=>setModal(null)}><form className="p-modal" onSubmit={e=>{e.preventDefault();add()}} onClick={e=>e.stopPropagation()}><button type="button" className="p-modal-close" onClick={()=>setModal(null)}><X size={18}/></button><div className="p-eyebrow">{modal==="action"?"CAPTURE A NEXT STEP":"SAVE A MOMENT"}</div><h2>{modal==="action"?"What needs doing?":"What do you want to remember?"}</h2><input autoFocus value={draft} onChange={e=>setDraft(e.target.value)} placeholder={modal==="action"?"e.g. Outline the introduction":"e.g. A useful conversation"} /><div className="p-modal-actions"><button type="button" className="p-secondary" onClick={()=>setModal(null)}>Cancel</button><button className="p-primary" disabled={!draft.trim()}>{modal==="action"?"Add action":"Save moment"}</button></div></form></div>}
-    {notice&&<div className="p-toast"><Check size={15}/>{notice}</div>}
+    {modal&&<div className="m-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(null);}}><form className="m-modal" onSubmit={e=>{e.preventDefault();if(modal==="node")createNode.mutate({type:nodeType,title:nodeTitle.trim(),description:nodeDescription.trim()||undefined});if(modal==="relationship")createRelationship.mutate({source_id:sourceId,target_id:targetId,type:relationType});if(modal==="finish-session"&&activeSession)finishSession.mutate({id:activeSession.id,ended_at:new Date().toISOString(),notes:sessionNotes,next_step:nextStep});}}><button type="button" className="m-modal-close" onClick={()=>setModal(null)}><X size={17}/></button>
+      {modal==="node"&&<><div className="m-eyebrow">QUICK CAPTURE</div><h2>Add something to your memory</h2><p className="m-modal-intro">It doesn't need a parent, category or complete structure. Just capture it.</p><label>What is it called?<input autoFocus value={nodeTitle} onChange={e=>setNodeTitle(e.target.value)} placeholder="e.g. Guitar, Robotics, a book, an idea…" required/></label><label>What kind of thing is it?<select value={nodeType} onChange={e=>setNodeType(e.target.value)}>{nodeTypes.map(t=><option key={t} value={t}>{t[0].toUpperCase()+t.slice(1)}</option>)}</select></label><label>A little context <span>Optional</span><textarea value={nodeDescription} onChange={e=>setNodeDescription(e.target.value)} placeholder="What do you want to remember about it?" rows={3}/></label><div className="m-modal-actions"><button type="button" className="m-secondary" onClick={()=>setModal(null)}>Cancel</button><button className="m-primary" disabled={!nodeTitle.trim()||createNode.isPending}>Save to memory</button></div></>}
+      {modal==="relationship"&&<><div className="m-eyebrow">MAKE A CONNECTION</div><h2>How are these things related?</h2><p className="m-modal-intro">Connections are flexible. Nothing needs to live inside anything else.</p><label>From<select value={sourceId} onChange={e=>setSourceId(e.target.value)}>{nodes.map(n=><option key={n.id} value={n.id}>{n.title}</option>)}</select></label><label>Relationship<select value={relationType} onChange={e=>setRelationType(e.target.value)}>{relationTypes.map(t=><option key={t} value={t}>{t}</option>)}</select></label><label>To<select value={targetId} onChange={e=>setTargetId(e.target.value)}>{nodes.filter(n=>n.id!==sourceId).map(n=><option key={n.id} value={n.id}>{n.title}</option>)}</select></label><div className="m-modal-actions"><button type="button" className="m-secondary" onClick={()=>setModal(null)}>Cancel</button><button className="m-primary" disabled={!sourceId||!targetId||sourceId===targetId||createRelationship.isPending}>Create connection</button></div></>}
+      {modal==="finish-session"&&<><div className="m-eyebrow">SAVE YOUR CONTEXT</div><h2>What should future-you know?</h2><p className="m-modal-intro">A few words now can make it much easier to return later.</p><label>What did you work on?<textarea rows={3} value={sessionNotes} onChange={e=>setSessionNotes(e.target.value)} placeholder="What happened in this session?"/></label><label>Where should you pick up next time?<textarea rows={2} value={nextStep} onChange={e=>setNextStep(e.target.value)} placeholder="A page, an idea, a next action…"/></label><div className="m-modal-actions"><button type="button" className="m-secondary" onClick={()=>setModal(null)}>Keep session open</button><button className="m-primary">Save context</button></div></>}
+    </form></div>}
+    {activeSession&&<div className="m-session-bar"><span className="m-live-dot"/><div><b>{activeSession.title}</b><small>Session in progress</small></div><button className="m-primary" onClick={()=>setModal("finish-session")}><Check size={14}/> Finish & save context</button></div>}
+    {notice&&<div className="m-toast"><Check size={15}/>{notice}</div>}
   </div>;
 }
-function ActionRow({action,toggle}:{action:Action;toggle:(id:number)=>void}){return <div className={"p-action "+(action.done?"is-done":"")}><button onClick={()=>toggle(action.id)} aria-label={action.done?"Reopen action":"Complete action"}>{action.done?<Check size={14}/>:<Circle size={16}/>}</button><div><b>{action.title}</b><span>{action.activity} · {action.area}</span></div><small>{action.priority}</small><time>{action.due}</time></div>}
-function Metric({label,value,note}:{label:string;value:string;note:string}){return <div className="p-card p-metric"><span>{label}</span><b>{value}</b><small>{note}</small></div>}
+
+function Empty({title,text,action,onAction}:{title:string;text:string;action:string;onAction:()=>void}) {
+  return <div className="memory-empty"><div><Sparkles size={20}/></div><h3>{title}</h3><p>{text}</p><button className="m-primary" onClick={onAction}>{action} <ArrowRight size={14}/></button></div>;
+}
