@@ -50,18 +50,37 @@ class MemoryNodeUpdate(BaseModel):
     description: str | None = None
     properties: dict | None = None
     status: str | None = Field(default=None, max_length=30)
+    @field_validator("type", "title")
+    @classmethod
+    def trim_optional(cls, value):
+        if value is None: return value
+        value = value.strip()
+        if not value: raise ValueError("This field cannot be empty.")
+        return value
 
 class MemoryRelationshipCreate(BaseModel):
     source_id: str = Field(min_length=36, max_length=36)
     target_id: str = Field(min_length=36, max_length=36)
     type: str = Field(default="related to", min_length=1, max_length=60)
     properties: dict = Field(default_factory=dict)
+    @field_validator("type")
+    @classmethod
+    def trim_type(cls, value):
+        value = value.strip()
+        if not value: raise ValueError("Relationship type cannot be empty.")
+        return value
 
 class MemorySessionCreate(BaseModel):
     node_id: str | None = Field(default=None, min_length=36, max_length=36)
     title: str = Field(min_length=1, max_length=240)
     started_at: datetime
     context_before: str | None = None
+    @field_validator("title")
+    @classmethod
+    def trim_session_title(cls, value):
+        value = value.strip()
+        if not value: raise ValueError("Session title cannot be empty.")
+        return value
 
 class MemorySessionUpdate(BaseModel):
     ended_at: datetime | None = None
