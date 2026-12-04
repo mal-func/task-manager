@@ -42,7 +42,6 @@ describe("Sidebar", () => {
     await screen.findByText("Navigation menu");
 
     expect(document.querySelectorAll('a[href="/dashboard"]')).toHaveLength(2);
-    expect(document.querySelectorAll('a[href="/dashboard"]')).toHaveLength(2);
   });
 
   it("shows the CDIS brand name when expanded", () => {
