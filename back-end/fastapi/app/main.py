@@ -9,7 +9,7 @@ from slowapi.errors import RateLimitExceeded
 from app.config import settings
 from app.database import engine
 from app.limiting import limiter
-from app.routers import auth, demo, health, roles, users
+from app.routers import auth, demo, health, memory, roles, users
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     yield
@@ -60,3 +60,4 @@ app.include_router(auth.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
 app.include_router(roles.router, prefix="/api/v1")
 app.include_router(demo.router, prefix="/api/v1")
+app.include_router(memory.router, prefix="/api/v1")
