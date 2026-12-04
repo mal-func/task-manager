@@ -52,7 +52,7 @@ export default function DashboardPage() {
   const [sourceId,setSourceId]=useState("");
   const [targetId,setTargetId]=useState("");
   const [relationType,setRelationType]=useState("related to");
-  const [activeSession,setActiveSession]=useState<MemorySession|null>(null);
+  const activeSession=sessions.find(s=>!s.endedAt)??null;
   const [pendingNodeId,setPendingNodeId]=useState<string|null>(null);
   const [sessionNotes,setSessionNotes]=useState("");
   const [nextStep,setNextStep]=useState("");
@@ -64,8 +64,8 @@ export default function DashboardPage() {
   const createRelationship=useMutation({mutationFn:memoryApi.createRelationship,onSuccess:async()=>{await invalidate();setModal(null);flash("Connection created");}});
   const deleteRelationship=useMutation({mutationFn:memoryApi.deleteRelationship,onSuccess:invalidate});
   const deleteNode=useMutation({mutationFn:memoryApi.deleteNode,onSuccess:async()=>{await invalidate();setSelectedId(null);flash("Item deleted");}});
-  const startSession=useMutation({mutationFn:memoryApi.createSession,onSuccess:async({session})=>{await invalidate();setActiveSession(session);flash("Session started");}});
-  const finishSession=useMutation({mutationFn:({id,...payload}:{id:string;ended_at:string;notes:string;next_step:string})=>memoryApi.updateSession(id,payload),onSuccess:async()=>{await invalidate();setActiveSession(null);setModal(null);setSessionNotes("");setNextStep("");flash("Context saved for next time");if(pendingNodeId){const next=nodes.find(n=>n.id===pendingNodeId);setPendingNodeId(null);if(next)startSession.mutate({node_id:next.id,title:next.title,started_at:new Date().toISOString(),context_before:next.description??undefined});}}});
+  const startSession=useMutation({mutationFn:memoryApi.createSession,onSuccess:async()=>{await invalidate();flash("Session started");}});
+  const finishSession=useMutation({mutationFn:({id,...payload}:{id:string;ended_at:string;notes:string;next_step:string})=>memoryApi.updateSession(id,payload),onSuccess:async()=>{await invalidate();setModal(null);setSessionNotes("");setNextStep("");flash("Context saved for next time");if(pendingNodeId){const next=nodes.find(n=>n.id===pendingNodeId);setPendingNodeId(null);if(next)startSession.mutate({node_id:next.id,title:next.title,started_at:new Date().toISOString(),context_before:next.description??undefined});}}});
   function flash(message:string){setNotice(message);window.setTimeout(()=>setNotice(""),2400);}
   function openNodeModal(){setNodeTitle("");setNodeDescription("");setNodeType("pursuit");setModal("node");}
   function openRelationshipModal(){setSourceId(selectedId??nodes[0]?.id??"");setTargetId(nodes.find(n=>n.id!==selectedId)?.id??"");setRelationType("related to");setModal("relationship");}
