@@ -1,5 +1,5 @@
 import { lazy } from "react";
-import { Home } from "lucide-react";
+import { Network } from "lucide-react";
 
 import type { FeatureModule } from "@/config/navigation/featureModule";
 import { ROUTE_SEGMENTS, ROUTES } from "@/routes/routeConfig";
@@ -18,6 +18,6 @@ export const dashboardModule: FeatureModule = {
   segment: ROUTE_SEGMENTS.DASHBOARD,
   path: ROUTES.DASHBOARD,
   element: <DashboardPage />,
-  label: "Dashboard",
-  icon: Home,
+  label: "Memory",
+  icon: Network,
 };

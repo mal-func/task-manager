@@ -29,6 +29,7 @@ def test_openapi_exposes_the_express_route_contract():
         "/api/v1/auth/refresh", "/api/v1/auth/logout", "/api/v1/auth/me",
         "/api/v1/users", "/api/v1/users/{user_id}/roles", "/api/v1/roles",
         "/api/v1/demo/map/states", "/api/v1/demo/charts", "/api/v1/demo/tables",
+        "/api/v1/memory/nodes/{node_id}/sessions", "/api/v1/memory/sessions",
     }
     assert expected.issubset(paths)
 
