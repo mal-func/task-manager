@@ -38,6 +38,31 @@ def relationship_data(edge: MemoryRelationship) -> dict:
         "createdAt": iso(edge.created_at),
     }
 
+def hierarchy_parent_map(edges: list[MemoryRelationship]) -> dict[str, str]:
+    parents: dict[str, str] = {}
+    for edge in edges:
+        if edge.relationship_type == "part of":
+            parents[edge.source_node_id] = edge.target_node_id
+        elif edge.relationship_type == "contains":
+            parents[edge.target_node_id] = edge.source_node_id
+    return parents
+
+
+def hierarchy_link_error(child_id: str, parent_id: str, parents: dict[str, str]) -> str | None:
+    if child_id in parents:
+        return "An item can have only one primary place in the hierarchy."
+    current = parent_id
+    visited: set[str] = set()
+    while current in parents and current not in visited:
+        if current == child_id:
+            return "This hierarchy connection would create a cycle."
+        visited.add(current)
+        current = parents[current]
+    if current == child_id:
+        return "This hierarchy connection would create a cycle."
+    return None
+
+
 def session_data(session: MemorySession) -> dict:
     return {
         "id": session.id, "nodeId": session.node_id, "title": session.title,
@@ -145,9 +170,23 @@ async def create_relationship(
     )).all())
     if owned != ids:
         raise HTTPException(404, detail=("NOT_FOUND", "One or both connected items were not found."))
+    relationship_type = payload.type.strip()
+    if relationship_type in {"part of", "contains"}:
+        child_id, parent_id = (
+            (payload.source_id, payload.target_id)
+            if relationship_type == "part of"
+            else (payload.target_id, payload.source_id)
+        )
+        existing_edges = await db.scalars(select(MemoryRelationship).where(
+            MemoryRelationship.owner_id == user.id,
+            MemoryRelationship.relationship_type.in_(["part of", "contains"]),
+        ))
+        error = hierarchy_link_error(child_id, parent_id, hierarchy_parent_map(list(existing_edges)))
+        if error:
+            raise HTTPException(409, detail=("HIERARCHY_CONFLICT", error))
     edge = MemoryRelationship(
         id=str(uuid4()), owner_id=user.id, source_node_id=payload.source_id,
-        target_node_id=payload.target_id, relationship_type=payload.type.strip(),
+        target_node_id=payload.target_id, relationship_type=relationship_type,
         properties=payload.properties,
     )
     db.add(edge)
