@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, ArrowLeft, ArrowRight, CalendarDays, Check, Compass, Moon, Network, Plus, Search, Sun, Timer, Trash2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { memoryApi, type MemoryNode, type MemorySession } from "../api/memoryApi";
@@ -32,7 +32,7 @@ export default function DashboardPage(){
  const activityList=allActivities.filter(n=>(filter==="all"||str(n,"category")===filter)&&(n.title+" "+(n.description??"")+" "+str(n,"category")).toLowerCase().includes(search.toLowerCase()));
  const rootsInbox=nodes.filter(n=>n.type!=="life_area"&&!parentOf(n));
  const totalMinutes=mins(sessions);
- const areaOf=(n:MemoryNode)=>{let c:MemoryNode|null=n,seen=new Set<string>();while(c&&!seen.has(c.id)){seen.add(c.id);if(c.type==="life_area")return c;c=parentOf(c);}return null;};
+ const areaOf=(n:MemoryNode)=>{let c:MemoryNode|null=n;const seen=new Set<string>();while(c&&!seen.has(c.id)){seen.add(c.id);if(c.type==="life_area")return c;c=parentOf(c);}return null;};
  const create=useMutation({mutationFn:memoryApi.createNode,onSuccess:async({node})=>{const parent=newType==="activity"?(subject??area):newType==="subject"?area:null;if(parent)await memoryApi.createRelationship({source_id:node.id,target_id:parent.id,type:"part of"});await client.invalidateQueries({queryKey:["memory-graph"]});setModal(false);setTitle("");setNotice("Saved");if(node.type==="activity")setSelected(node);}});
  const update=useMutation({mutationFn:({id,payload}:{id:string;payload:Record<string,unknown>})=>memoryApi.updateNode(id,{properties:payload}),onSuccess:async()=>{await client.invalidateQueries({queryKey:["memory-graph"]});setNotice("Saved activity details");}});
  const remove=useMutation({mutationFn:memoryApi.deleteNode,onSuccess:async()=>{await client.invalidateQueries({queryKey:["memory-graph"]});setSelected(null);}});
@@ -42,7 +42,7 @@ export default function DashboardPage(){
  const openForm=(type:"life_area"|"subject"|"activity")=>{setNewType(type);setTitle("");setDescription("");setCategory("other");setStatus("planned");setNotes("");setCheckpoint("");setNextStep("");setMoney("0");setDistance("");setModal(true);};
  const saveForm=()=>create.mutate({type:newType,title:title.trim(),description:description||undefined,status,properties:newType==="activity"?{category,status,notes,checkpoint,nextStep,moneySpent:Number(money)||0,distance:distance?Number(distance):null}:{}});
  const baseGraphNodes=subject?children(subject):areaChildren; const baseIds=new Set(baseGraphNodes.map(n=>n.id)); const linkedIds=new Set(edges.filter(e=>baseIds.has(e.sourceId)||baseIds.has(e.targetId)).flatMap(e=>[e.sourceId,e.targetId])); const graphNodes=[...baseGraphNodes,...(subject?nodes.filter(n=>linkedIds.has(n.id)&&!baseIds.has(n.id)&&n.id!==subject.id):[])].filter(n=>(n.title+" "+(n.description??"")).toLowerCase().includes(search.toLowerCase()));
- const positions=useMemo(()=>{const m=new Map<string,{x:number;y:number}>(),cx=750,cy=470;graphNodes.forEach((n,i)=>{const ring=1+Math.floor(i/9),angle=(i%9)/Math.min(9,graphNodes.length)*Math.PI*2+ring*.29,r=graphNodes.length<5?145:Math.min(350,115+ring*115);m.set(n.id,{x:cx+Math.cos(angle)*r,y:cy+Math.sin(angle)*r});});return m;},[graphNodes]);
+ const positions=new Map<string,{x:number;y:number}>();const cx=750,cy=470;graphNodes.forEach((n,i)=>{const ring=1+Math.floor(i/9),angle=(i%9)/Math.min(9,graphNodes.length)*Math.PI*2+ring*.29,r=graphNodes.length<5?145:Math.min(350,115+ring*115);positions.set(n.id,{x:cx+Math.cos(angle)*r,y:cy+Math.sin(angle)*r});});
  if(query.isPending)return <div className="memory-loading">Loading your memory…</div>;
  if(query.isError)return <div className="memory-error">Couldn't load memory. <button onClick={()=>query.refetch()}>Retry</button></div>;
  const showActivity=(n:MemoryNode)=>{setSelected(n);setView("Explore");};
