@@ -3,6 +3,7 @@ from pydantic import ValidationError
 import pytest
 
 from app.schemas import MemoryNodeCreate, MemoryNodeUpdate, MemoryRelationshipCreate, MemorySessionCreate, MemorySessionUpdate
+from app.routers.memory import hierarchy_link_error
 
 
 def test_memory_nodes_accept_unplanned_custom_types():
@@ -48,3 +49,18 @@ def test_saved_session_context_can_be_edited():
     )
     assert update.context_before == "I was comparing two theories."
     assert update.next_step == "Continue with the limitations section."
+
+
+def test_hierarchy_allows_one_parent_and_rejects_a_second():
+    parents = {"topic": "subject"}
+    assert hierarchy_link_error("activity", "topic", parents) is None
+    assert hierarchy_link_error("topic", "another-subject", parents) == (
+        "An item can have only one primary place in the hierarchy."
+    )
+
+
+def test_hierarchy_rejects_cycles():
+    parents = {"subject": "area", "topic": "subject"}
+    assert hierarchy_link_error("area", "topic", parents) == (
+        "This hierarchy connection would create a cycle."
+    )
