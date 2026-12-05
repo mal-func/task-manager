@@ -13,6 +13,21 @@ const date=(v:string)=>new Date(v).toLocaleDateString(undefined,{day:"numeric",m
 const mins=(ss:MemorySession[])=>ss.reduce((v,s)=>v+(s.endedAt?Math.max(0,(Date.parse(s.endedAt)-Date.parse(s.startedAt))/60000):0),0);
 const fmt=(v:number)=>v>=60?Math.floor(v/60)+"h "+Math.round(v%60)+"m":Math.round(v)+"m";
 
+function buildGraphLayout(graphNodes:MemoryNode[],relationships:{sourceId:string;targetId:string;type:string}[]){
+ const points=graphNodes.map((node,index)=>{const angle=index*2.3999632297,radius=55+Math.sqrt(index)*54;return {id:node.id,x:750+Math.cos(angle)*radius,y:470+Math.sin(angle)*radius,vx:0,vy:0};});
+ const indexById=new Map(points.map((point,index)=>[point.id,index]));
+ const links=relationships.filter(edge=>!["part of","contains"].includes(edge.type)).map(edge=>({a:indexById.get(edge.sourceId),b:indexById.get(edge.targetId)})).filter((edge):edge is {a:number;b:number}=>edge.a!==undefined&&edge.b!==undefined);
+ for(let step=0;step<65;step++){
+  for(let i=0;i<points.length;i++)for(let j=i+1;j<points.length;j++){
+   const a=points[i],b=points[j],dx=a.x-b.x,dy=a.y-b.y,d2=Math.max(100,dx*dx+dy*dy),force=5200/d2,dist=Math.sqrt(d2),fx=dx/dist*force,fy=dy/dist*force;
+   a.vx+=fx;a.vy+=fy;b.vx-=fx;b.vy-=fy;
+  }
+  for(const link of links){const a=points[link.a],b=points[link.b],dx=b.x-a.x,dy=b.y-a.y,dist=Math.max(1,Math.hypot(dx,dy)),force=(dist-175)*.006,fx=dx/dist*force,fy=dy/dist*force;a.vx+=fx;a.vy+=fy;b.vx-=fx;b.vy-=fy;}
+  for(const point of points){point.vx+=(750-point.x)*.0015;point.vy+=(470-point.y)*.0015;point.vx*=.78;point.vy*=.78;point.x=Math.max(70,Math.min(1430,point.x+point.vx));point.y=Math.max(70,Math.min(870,point.y+point.vy));}
+ }
+ return new Map(points.map(point=>[point.id,{x:point.x,y:point.y}]));
+}
+
 export default function DashboardPage(){
  const client=useQueryClient(), query=useQuery({queryKey:["memory-graph"],queryFn:memoryApi.getGraph});
  const nodes=query.data?.nodes??[], edges=query.data?.relationships??[], sessions=query.data?.sessions??[];
@@ -42,7 +57,7 @@ export default function DashboardPage(){
  const openForm=(type:"life_area"|"subject"|"activity")=>{setNewType(type);setTitle("");setDescription("");setCategory("other");setStatus("planned");setNotes("");setCheckpoint("");setNextStep("");setMoney("0");setDistance("");setModal(true);};
  const saveForm=()=>create.mutate({type:newType,title:title.trim(),description:description||undefined,status,properties:newType==="activity"?{category,status,notes,checkpoint,nextStep,moneySpent:Number(money)||0,distance:distance?Number(distance):null}:{}});
  const baseGraphNodes=subject?children(subject):areaChildren; const baseIds=new Set(baseGraphNodes.map(n=>n.id)); const linkedIds=new Set(edges.filter(e=>baseIds.has(e.sourceId)||baseIds.has(e.targetId)).flatMap(e=>[e.sourceId,e.targetId])); const graphNodes=[...baseGraphNodes,...(subject?nodes.filter(n=>linkedIds.has(n.id)&&!baseIds.has(n.id)&&n.id!==subject.id):[])].filter(n=>(n.title+" "+(n.description??"")).toLowerCase().includes(search.toLowerCase()));
- const positions=new Map<string,{x:number;y:number}>();const cx=750,cy=470;graphNodes.forEach((n,i)=>{const ring=1+Math.floor(i/9),angle=(i%9)/Math.min(9,graphNodes.length)*Math.PI*2+ring*.29,r=graphNodes.length<5?145:Math.min(350,115+ring*115);positions.set(n.id,{x:cx+Math.cos(angle)*r,y:cy+Math.sin(angle)*r});});
+ const positions=buildGraphLayout(graphNodes,edges);
  if(query.isPending)return <div className="memory-loading">Loading your memory…</div>;
  if(query.isError)return <div className="memory-error">Couldn't load memory. <button onClick={()=>query.refetch()}>Retry</button></div>;
  const showActivity=(n:MemoryNode)=>{setSelected(n);setView("Explore");};
