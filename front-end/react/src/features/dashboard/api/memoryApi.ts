@@ -42,6 +42,11 @@ export interface MemoryGraph {
   sessions: MemorySession[];
 }
 
+export interface MemorySessionPage {
+  sessions: MemorySession[];
+  pagination: { limit: number; offset: number; total: number };
+}
+
 export const memoryApi = {
   getGraph: () => apiClient.get<MemoryGraph>("/memory/graph"),
   createNode: (payload: { type: string; title: string; description?: string; properties?: Record<string, unknown> }) =>
@@ -54,6 +59,8 @@ export const memoryApi = {
   deleteRelationship: (id: string) => apiClient.delete<{ deleted: boolean; id: string }>(`/memory/relationships/${id}`),
   createSession: (payload: { node_id?: string; title: string; started_at: string; context_before?: string }) =>
     apiClient.post<{ session: MemorySession }>("/memory/sessions", payload),
-  updateSession: (id: string, payload: { ended_at?: string; notes?: string; next_step?: string }) =>
+  getNodeSessions: (nodeId: string, limit = 50, offset = 0) =>
+    apiClient.get<MemorySessionPage>(`/memory/nodes/${nodeId}/sessions?limit=${limit}&offset=${offset}`),
+  updateSession: (id: string, payload: { context_before?: string; ended_at?: string; notes?: string; next_step?: string }) =>
     apiClient.patch<{ session: MemorySession }>(`/memory/sessions/${id}`, payload),
 };
