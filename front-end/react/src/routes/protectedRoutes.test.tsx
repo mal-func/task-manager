@@ -9,7 +9,6 @@ import type { AuthContextValue } from "@/auth/context/AuthContext";
 import type { User } from "@/auth/types";
 import { ThemeProvider } from "@/app/shell/theme";
 
-// Route tests should exercise routing without making live API requests.
 vi.mock("@/features/dashboard/api/memoryApi", () => ({
   memoryApi: {
     getGraph: vi.fn().mockResolvedValue({ nodes: [], relationships: [], sessions: [] }),
@@ -62,25 +61,21 @@ const managerUser: User = { id: "u2", name: "Manager", email: "m@example.com", r
 describe("protectedRoutes", () => {
   it("redirects an unauthenticated visitor away from a protected route to /login", async () => {
     renderAt("/dashboard", null);
-
     expect(await screen.findByText("Login Page")).toBeInTheDocument();
   });
 
-  it("lets any authenticated user reach a module with no permission requirement (memory workspace)", async () => {
+  it("lets any authenticated user reach the memory workspace without a permission requirement", async () => {
     renderAt("/dashboard", plainUser);
-
-    expect(await screen.findByRole("heading", { name: "Pick up any thread." })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "What are you spending time on?" })).toBeInTheDocument();
   });
 
   it("blocks a permission-gated module (users) for an authenticated user who lacks the permission", async () => {
     renderAt("/users", plainUser);
-
     expect(await screen.findByText("Forbidden Page")).toBeInTheDocument();
   });
 
   it("allows a permission-gated module (users) for a user who has the required permission", async () => {
     renderAt("/users", managerUser);
-
     expect(await screen.findByRole("heading", { name: "Users" })).toBeInTheDocument();
   });
 });
