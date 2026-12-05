@@ -1,7 +1,7 @@
 import { apiClient } from "@/api";
 
 export type MemoryNodeType =
-  | "pursuit" | "subject" | "topic" | "project" | "activity"
+  | "life_area" | "pursuit" | "subject" | "topic" | "project" | "activity"
   | "resource" | "idea" | "person" | "place" | "event" | "task" | "thing";
 
 export interface MemoryNode {
