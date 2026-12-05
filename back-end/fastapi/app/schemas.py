@@ -83,6 +83,7 @@ class MemorySessionCreate(BaseModel):
         return value
 
 class MemorySessionUpdate(BaseModel):
+    context_before: str | None = None
     ended_at: datetime | None = None
     notes: str | None = None
     next_step: str | None = None
