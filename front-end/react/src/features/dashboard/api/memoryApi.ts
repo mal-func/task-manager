@@ -1,8 +1,8 @@
 import { apiClient } from "@/api";
 
 export type MemoryNodeType =
-  | "life_area" | "pursuit" | "subject" | "topic" | "project" | "activity"
-  | "resource" | "idea" | "person" | "place" | "event" | "task" | "thing";
+  | "life_area" | "pursuit" | "subject" | "topic" | "chapter" | "project" | "activity"
+  | "action" | "task" | "resource" | "artifact" | "moment" | "idea" | "person" | "place" | "event" | "thing";
 
 export interface MemoryNode {
   id: string;
