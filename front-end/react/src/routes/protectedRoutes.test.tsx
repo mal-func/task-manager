@@ -9,9 +9,13 @@ import type { AuthContextValue } from "@/auth/context/AuthContext";
 import type { User } from "@/auth/types";
 import { ThemeProvider } from "@/app/shell/theme";
 
-// The pages behind these routes (Dashboard, Users) fetch their own data
-// via react-query — mocked here so this stays a route-wiring test, not
-// a real network call against whatever backend happens to be running.
+// Route tests should exercise routing without making live API requests.
+vi.mock("@/features/dashboard/api/memoryApi", () => ({
+  memoryApi: {
+    getGraph: vi.fn().mockResolvedValue({ nodes: [], relationships: [], sessions: [] }),
+  },
+}));
+
 vi.mock("@/features/dashboard/api/geoDataApi", () => ({
   geoDataApi: {
     listIndiaDistricts: vi.fn().mockResolvedValue({ type: "FeatureCollection", features: [] }),
@@ -62,10 +66,10 @@ describe("protectedRoutes", () => {
     expect(await screen.findByText("Login Page")).toBeInTheDocument();
   });
 
-  it("lets any authenticated user reach a module with no permission requirement (dashboard)", async () => {
+  it("lets any authenticated user reach a module with no permission requirement (memory workspace)", async () => {
     renderAt("/dashboard", plainUser);
 
-    expect(await screen.findByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Pick up any thread." })).toBeInTheDocument();
   });
 
   it("blocks a permission-gated module (users) for an authenticated user who lacks the permission", async () => {
