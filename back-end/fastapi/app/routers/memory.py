@@ -86,7 +86,7 @@ async def get_graph(
     )
     sessions = await db.scalars(
         select(MemorySession).where(MemorySession.owner_id == user.id)
-        .order_by(MemorySession.started_at.desc()).limit(100)
+        .order_by(MemorySession.started_at.desc()).limit(1000)
     )
     return success({
         "nodes": [node_data(n) for n in nodes],

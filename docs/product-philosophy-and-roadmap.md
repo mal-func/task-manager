@@ -19,53 +19,51 @@ The objective is not to minimize the number of active pursuits or maximize task 
 
 ## Information model
 
-The model uses flexible nodes and typed relationships rather than rigid folders.
+PerOSna has three primary navigation levels:
 
-Suggested node types:
-- Life area: a broad dimension of life (Research, Work, Health, Learning, Relationships, Music, Personal Projects).
-- Pursuit/thread: an ongoing line of engagement that can be active, paused or dormant.
-- Subject and topic: things someone wants to understand, including nested topics and chapters.
-- Project and activity: things someone is building or doing.
-- Action/task: a concrete next step.
-- Resource: a book, paper, video, website, tool or other reference.
-- Idea, person, place, event, artifact and moment: other useful memory objects.
-- Thing: default unclassified capture.
+1. **Life area:** a broad dimension of life such as Research, Software, Health, Leisure or Relationships.
+2. **Subject / pursuit:** an ongoing area of engagement such as Automaticity, Guitar, Running, Python or Reading.
+3. **Activity:** a bounded, trackable thing someone did, is doing or plans to do, such as reviewing a paper, practising guitar, going for a run or implementing a feature.
 
-Suggested hierarchy relationship: `part of` (child -> parent), with `contains` supported as its inverse representation. The UI should normalize both directions for navigation. Cross-connections retain typed relationships such as related to, prerequisite for, uses, explains, contradicts, inspired by, derived from, relevant to, references and continues.
+Activities may be attached directly to a life area when a subject would be artificial or unnecessary. Subjects are not restricted to academic knowledge; they can represent hobbies, skills, routines and ongoing pursuits.
 
-A resource can relate to several subjects. An activity can connect to several topics and projects. A node should not be duplicated just because it appears in multiple contexts.
+Tasks are optional smaller actions within an activity, not a mandatory fourth navigation layer. Some activities need a checklist; others (a run, a reading session or a social event) are naturally atomic. Sessions are dated occurrences of work on an activity and are the source of elapsed-time totals.
+
+The existing flexible node and typed-relationship model remains the persistence foundation. Use node types `life_area`, `subject`, `activity`, `task`, `resource` and flexible custom types. Activity-specific fields live in structured properties initially, with common fields for category, status, notes, checkpoint, next step, money/resources and timestamps. Category-specific forms can add fields for reading/research, exercise, learning, development, social events and other activity types.
+
+Suggested hierarchy relationship: `part of` (child -> parent), with `contains` supported as its inverse. Each node has at most one primary hierarchical parent. Cross-connections are independent typed relationships: related to, prerequisite for, uses, explains, contradicts, inspired by, derived from, relevant to, references and continues. Activities and resources can connect across subjects and life areas without duplication.
 
 ## Navigation and graph philosophy
 
-Explore is progressive and hierarchical:
-- **Overview:** only top-level life areas.
-- **Area view:** threads, projects, subjects and major activities inside that area.
-- **Nested views:** subjects/projects open to topics, chapters, tasks, resources and activities.
-- **Connection inspection:** selecting a node reveals its parent path and all cross-connections, including those outside the current hierarchy.
-- **Breadcrumbs:** users can return to any ancestor without losing their place.
-- **Inbox:** unclassified captures remain accessible without appearing in the life-area overview.
+- The life-area overview is a concise list with activity counts, subject counts, session counts, time invested and recent activity.
+- Opening a life area reveals its subjects and direct activities.
+- Opening a subject reveals its activities, with timeline/list as the default and network as an alternate view.
+- Selecting an activity opens its detail record. This is the terminal navigation surface, not another graph.
+- Activity details hold notes, checkpoints, tasks, sessions, time totals, resources/attachments, expenses and cross-connections.
+- A subject or activity can be inspected through chronological and network perspectives. Chronology is the default because all activities share time even when semantic relationships are sparse.
+- Network mode supports pan, zoom, node focus, hover summaries and cross-links. The graph is a view of the data, not the data structure itself.
+- Unclassified captures remain in Inbox and do not clutter life-area views.
 
-The current map should show the direct children of the current hierarchy node, not all descendants. Search may find any node, but opening a result should reveal its hierarchy path. Connection inspection must not silently expand the hierarchy or clutter the current map.
-
-The same underlying record can appear in multiple perspectives: Home as something to resume, Threads as an ongoing pursuit, Explore as a node in the knowledge graph, and Timeline as a historical event.
+The same record can appear in Home, Explore, Activities and Timeline. Changing views must not duplicate or mutate the underlying object.
 
 ## Product surfaces
 
-- **Home:** current context, active session, re-entry points, ongoing threads, recent memory and quick capture.
-- **Explore:** hierarchical life-area and topic navigation, with a separate cross-connection inspection mode.
-- **Threads:** ongoing pursuits and their accumulated context; status is independent of importance.
-- **Timeline:** sessions, milestones and chronological history.
-- **Inbox/Capture:** frictionless capture of thoughts, tasks, resources, links and ideas without deciding where they belong.
+- **Home:** life-area summaries, current sessions, recent activities and quick capture.
+- **Explore:** life areas, subjects, subject timelines and interactive network mode.
+- **Activities:** searchable, filterable activity history and terminal activity detail pages.
+- **Timeline:** chronological history across all life areas.
+- **Inbox/Capture:** quick capture before classification.
+- **Resources:** a later dedicated view of files, links and references; resources remain linkable from subjects and activities.
 
 ## Stages 1–5
 
 | Stage | Build | Acceptance criteria |
 |---|---|---|
-| 1. Capture and threads | Flexible memory nodes, quick capture, editable items, threads, persistence, search and basic relationships. | A user can capture activities and ideas quickly, keep multiple pursuits, edit and connect items, and find them again. Unclassified captures are not forced into a hierarchy. |
-| 2. Session history and contextual resumption | Complete per-thread session history, context-before, notes, next-step/re-entry point, active-session recovery and easy switching. | Returning after days or weeks restores the previous engagement context and provides an editable re-entry point. Session history remains chronological and is never overwritten. |
-| 3. Connected knowledge | Life areas, subjects, topics, chapters, projects and resources; primary hierarchy plus many-to-many typed cross-links. | A user can navigate nested content without seeing the entire database, while resources and activities can connect across different areas and topics without duplication. |
-| 4. Timeline and exploratory navigation | Chronological activity history, breadcrumbs, global search, node context, cross-connection inspection and useful navigation between perspectives. | Users can discover when and why something entered their life, follow links across areas, and return to a previous context without losing their place. |
-| 5. Graph visualization and intelligent suggestions | Progressive graph visualization, filters and views, connection discovery, suggested links, summaries and resurfacing of dormant threads. | Graphs remain legible at scale; suggestions are explainable and optional; users can inspect, accept or dismiss them. Core memory remains usable without AI. |
+| 1. Capture and activity records | Life areas, subjects, activities, flexible activity metadata and quick capture. | A user can record a run, reading session, research task or coding activity without inventing extra hierarchy. |
+| 2. Activity history and resumption | Sessions, time tracking, notes, checkpoints, next steps and optional subtasks. | Returning to an activity restores its history and clear re-entry point. |
+| 3. Connected knowledge | Typed cross-links, resources, prerequisites and relationships across life areas. | Users can connect activities and resources without duplicating records. |
+| 4. Timeline and navigation | Global activity timeline, subject timelines, filters, search and useful life-area summaries. | Users can understand what they did and when, across otherwise unrelated pursuits. |
+| 5. Interactive graph and intelligent suggestions | Zoomable graph, clustering, progressive detail, hover summaries and optional link suggestions. | Large networks remain navigable; chronology remains the default and AI is not required for core use. |
 
 ## Technical constraints
 
