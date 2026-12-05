@@ -124,7 +124,7 @@ async def seed_memory_demo() -> str:
             db.add(MemoryNode(id=node_id, owner_id=user.id, node_type=node_type, title=title,
                 description=description, properties={"demoDataset": DEMO_MARKER, "demoKey": key},
                 status=state, created_at=now, updated_at=now))
-        for key, title, parent, category, description, resources, money_spent, checkpoint in ACTIVITY_SEEDS:
+        for activity_index, (key, title, parent, category, description, resources, money_spent, checkpoint) in enumerate(ACTIVITY_SEEDS):
             node_id = str(uuid4())
             ids[key] = node_id
             db.add(MemoryNode(id=node_id, owner_id=user.id, node_type="activity", title=title,
@@ -133,7 +133,7 @@ async def seed_memory_demo() -> str:
                     "notes": f"Demo notes: {description}", "checkpoint": checkpoint,
                     "nextStep": "Return to the checkpoint and continue with the next concrete step.",
                     "moneySpent": money_spent, "resources": "\n".join(resources),
-                    "occurredAt": (now - timedelta(days=20)).isoformat()},
+                    "occurredAt": (now - timedelta(days=(activity_index * 17) % 340)).isoformat()},
                 status="completed", created_at=now, updated_at=now))
         await db.flush()
         for key, _typ, _title, _desc, parent, _state in DEMO_NODES:
