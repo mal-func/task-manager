@@ -9,8 +9,8 @@ import { memoryApi, type MemoryNode, type MemorySession } from "../api/memoryApi
 
 type View = "Home" | "Explore" | "Threads" | "Timeline" | "Inbox";
 type Modal = "node" | "edit-node" | "relationship" | "finish-session" | "edit-session" | null;
-const nodeTypes = ["life_area", "thing", "pursuit", "subject", "topic", "project", "activity", "resource", "idea", "person", "place", "event", "task", "custom"];
-const relationTypes = ["related to", "part of", "contains", "uses", "relevant to", "inspired by", "continues", "references", "prerequisite for", "created during"];
+const nodeTypes = ["life_area", "thing", "pursuit", "subject", "topic", "chapter", "project", "activity", "action", "task", "resource", "artifact", "moment", "idea", "person", "place", "event", "custom"];
+const relationTypes = ["related to", "part of", "contains", "uses", "explains", "contradicts", "relevant to", "inspired by", "derived from", "continues", "references", "prerequisite for", "created during"];
 const typeColors: Record<string,string> = {
   life_area:"#71957a", pursuit:"#7c8f79", subject:"#8980b7", topic:"#a49acb", project:"#c18d62",
   activity:"#6f9a9a", resource:"#7897b3", idea:"#c28b9c", person:"#ad986d",
