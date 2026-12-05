@@ -175,6 +175,30 @@ async def delete_relationship(
     await db.commit()
     return success({"deleted": True, "id": relationship_id})
 
+@router.get("/sessions")
+async def get_sessions(
+    limit: int = 50,
+    offset: int = 0,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    page_limit = min(max(limit, 1), 100)
+    page_offset = max(offset, 0)
+    total = await db.scalar(select(func.count()).select_from(MemorySession).where(
+        MemorySession.owner_id == user.id
+    ))
+    sessions = await db.scalars(
+        select(MemorySession)
+        .where(MemorySession.owner_id == user.id)
+        .order_by(MemorySession.started_at.desc())
+        .limit(page_limit)
+        .offset(page_offset)
+    )
+    return success({
+        "sessions": [session_data(session) for session in sessions],
+        "pagination": {"limit": page_limit, "offset": page_offset, "total": total or 0},
+    })
+
 @router.get("/nodes/{node_id}/sessions")
 async def get_node_sessions(
     node_id: str,
