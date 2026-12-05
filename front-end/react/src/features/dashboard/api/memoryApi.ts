@@ -59,6 +59,8 @@ export const memoryApi = {
   deleteRelationship: (id: string) => apiClient.delete<{ deleted: boolean; id: string }>(`/memory/relationships/${id}`),
   createSession: (payload: { node_id?: string; title: string; started_at: string; context_before?: string }) =>
     apiClient.post<{ session: MemorySession }>("/memory/sessions", payload),
+  getSessions: (limit = 50, offset = 0) =>
+    apiClient.get<MemorySessionPage>(`/memory/sessions?limit=${limit}&offset=${offset}`),
   getNodeSessions: (nodeId: string, limit = 50, offset = 0) =>
     apiClient.get<MemorySessionPage>(`/memory/nodes/${nodeId}/sessions?limit=${limit}&offset=${offset}`),
   updateSession: (id: string, payload: { context_before?: string; ended_at?: string; notes?: string; next_step?: string }) =>
