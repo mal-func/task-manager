@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -174,6 +174,36 @@ async def delete_relationship(
     await db.delete(edge)
     await db.commit()
     return success({"deleted": True, "id": relationship_id})
+
+@router.get("/nodes/{node_id}/sessions")
+async def get_node_sessions(
+    node_id: str,
+    limit: int = 50,
+    offset: int = 0,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    node = await db.scalar(select(MemoryNode.id).where(
+        MemoryNode.id == node_id, MemoryNode.owner_id == user.id
+    ))
+    if node is None:
+        raise HTTPException(404, detail=("NOT_FOUND", "Memory item not found."))
+    total = await db.scalar(select(func.count()).select_from(MemorySession).where(
+        MemorySession.owner_id == user.id, MemorySession.node_id == node_id
+    ))
+    sessions = await db.scalars(
+        select(MemorySession)
+        .where(MemorySession.owner_id == user.id, MemorySession.node_id == node_id)
+        .order_by(MemorySession.started_at.desc())
+        .limit(min(max(limit, 1), 100))
+        .offset(max(offset, 0))
+    )
+    page_limit = min(max(limit, 1), 100)
+    page_offset = max(offset, 0)
+    return success({
+        "sessions": [session_data(session) for session in sessions],
+        "pagination": {"limit": page_limit, "offset": page_offset, "total": total or 0},
+    })
 
 @router.post("/sessions")
 async def create_session(
