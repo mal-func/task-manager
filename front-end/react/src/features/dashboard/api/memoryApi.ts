@@ -19,7 +19,7 @@ export const memoryApi = {
  getNodeSessions:(nodeId:string,limit=50,offset=0)=>apiClient.get<MemorySessionPage>("/memory/nodes/"+nodeId+"/sessions?limit="+limit+"&offset="+offset),
  updateSession:(id:string,payload:{context_before?:string;ended_at?:string;notes?:string;next_step?:string})=>apiClient.patch<{session:MemorySession}>("/memory/sessions/"+id,payload),
  getTimer:()=>apiClient.get<TimerState>("/memory/timer"),
- startTimer:(node_id?:string)=>apiClient.post<{session:MemorySession}>("/memory/timer/start",{node_id:node_id??null}),
+ startTimer:(node_id?:string|null)=>apiClient.post<{session:MemorySession}>("/memory/timer/start",{node_id:node_id??null}),
  startBreak:()=>apiClient.post<{session:MemorySession}>("/memory/timer/break",{}),
  resumeTimer:()=>apiClient.post<{session:MemorySession}>("/memory/timer/resume",{}),
  stopTimer:()=>apiClient.post<{session:MemorySession}>("/memory/timer/stop",{}),
