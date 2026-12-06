@@ -180,3 +180,5 @@
 .graph-node b{font-size:12px;line-height:1.35}
 .graph-node small{font-size:9px}
 @media(max-width:650px){.horizontal-timeline-viewport{height:530px}.timeline-event{width:140px}.timeline-range-hint,.timeline-footer{font-size:9px;padding:10px}}
+
+.paused-activity-strip{display:flex;gap:10px;overflow-x:auto;padding:2px 0 12px}.paused-activity-card{display:flex;align-items:center;justify-content:space-between;gap:22px;min-width:230px;padding:12px 14px;border:1px solid var(--mem-border);border-radius:10px;background:var(--mem-surface);color:var(--mem-text);text-align:left}.paused-activity-card>span:first-child{display:grid;gap:5px}.paused-activity-card b{font:700 11px Manrope}.paused-activity-card small{color:var(--mem-muted);font-size:9px}.paused-activity-card>span:last-child{display:flex;align-items:center;gap:4px;color:var(--mem-accent);font-size:9px;white-space:nowrap}.dark .paused-activity-card{background:var(--mem-surface);color:var(--mem-text)}
