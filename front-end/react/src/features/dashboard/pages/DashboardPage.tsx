@@ -49,7 +49,6 @@ export default function DashboardPage(){
  const activityList=allActivities.filter(n=>(filter==="all"||str(n,"category")===filter)&&(n.title+" "+(n.description??"")+" "+str(n,"category")).toLowerCase().includes(search.toLowerCase()));
  const rootsInbox=nodes.filter(n=>n.type!=="life_area"&&!parentOf(n));
  const totalMinutes=mins(sessions);
- const areaOf=(n:MemoryNode)=>{let c:MemoryNode|null=n;const seen=new Set<string>();while(c&&!seen.has(c.id)){seen.add(c.id);if(c.type==="life_area")return c;c=parentOf(c);}return null;};
  const create=useMutation({mutationFn:memoryApi.createNode,onSuccess:async({node})=>{const parent=formParent??(newType==="activity"?(subject??area):newType==="subject"?area:null);if(parent)await memoryApi.createRelationship({source_id:node.id,target_id:parent.id,type:"part of"});await client.invalidateQueries({queryKey:["memory-graph"]});setModal(false);setTitle("");setNotice("Saved");if(node.type==="activity")setSelected(node);}});
  const update=useMutation({mutationFn:({id,payload}:{id:string;payload:Record<string,unknown>})=>memoryApi.updateNode(id,{properties:payload}),onSuccess:async()=>{await client.invalidateQueries({queryKey:["memory-graph"]});setNotice("Saved activity details");}});
  const remove=useMutation({mutationFn:memoryApi.deleteNode,onSuccess:async()=>{await client.invalidateQueries({queryKey:["memory-graph"]});setSelected(null);}});
