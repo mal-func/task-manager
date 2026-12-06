@@ -70,6 +70,9 @@ class MemoryRelationshipCreate(BaseModel):
         if not value: raise ValueError("Relationship type cannot be empty.")
         return value
 
+class TimerStartRequest(BaseModel):
+    node_id: str | None = Field(default=None, min_length=36, max_length=36)
+
 class MemorySessionCreate(BaseModel):
     node_id: str | None = Field(default=None, min_length=36, max_length=36)
     title: str = Field(min_length=1, max_length=240)
