@@ -10,7 +10,7 @@ const colors:Record<string,string>={life_area:"#77927d",subject:"#8d83b8",pursui
 const p=(n:MemoryNode)=>n.properties??{};
 const str=(n:MemoryNode,k:string)=>String(p(n)[k]??"");
 const date=(v:string)=>new Date(v).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"});
-const mins=(ss:MemorySession[])=>ss.reduce((v,s)=>v+(s.accumulatedSeconds?((s.accumulatedSeconds+(s.timerState==="active"&&s.stateStartedAt?Math.max(0,(Date.now()-Date.parse(s.stateStartedAt))/1000):0))/60):(s.endedAt?Math.max(0,(Date.parse(s.endedAt)-Date.parse(s.startedAt))/60000):0)),0);
+const mins=(ss:MemorySession[])=>ss.reduce((v,s)=>v+((s.timerState==="active"&&s.stateStartedAt)?(s.accumulatedSeconds+Math.max(0,(Date.now()-Date.parse(s.stateStartedAt))/1000))/60:s.accumulatedSeconds>0?s.accumulatedSeconds/60:(s.endedAt?Math.max(0,(Date.parse(s.endedAt)-Date.parse(s.startedAt))/60000):0)),0);
 const fmt=(v:number)=>v>=60?Math.floor(v/60)+"h "+Math.round(v%60)+"m":Math.round(v)+"m";
 
 function buildGraphLayout(graphNodes:MemoryNode[],relationships:{sourceId:string;targetId:string;type:string}[]){
