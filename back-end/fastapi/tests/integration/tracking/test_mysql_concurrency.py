@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.database import Base
 import app.models  # noqa: F401 - register shared FK targets
 from app.domains.tracking import service
-from app.domains.tracking.models import TrackingSessionState, UserTrackingState
+from app.domains.tracking.models import TrackingSegment, TrackingSessionState, UserTrackingState
 from app.domains.tracking.schemas import SessionStart
 from app.models import MemorySession, User
 
@@ -68,7 +68,7 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests():
         service._lock_user = observed_lock_user
         user = SimpleNamespace(id=user_id)
 
-        async def request(title, read_existing_state=False):
+        async def request(title, read_existing_state=False, idempotency_key=None):
             async with factory() as db:
                 # Match get_current_user: authentication performs a normal read
                 # before the tracking service takes its user-level row lock.
@@ -81,6 +81,7 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests():
                     user,
                     SessionStart(mode="focus", title=title),
                     datetime.now(timezone.utc),
+                    idempotency_key=idempotency_key,
                 )
 
         first_sessions = await asyncio.gather(
@@ -92,6 +93,21 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests():
             request("Concurrent request D", read_existing_state=True),
         )
         session_ids = first_sessions + second_sessions
+        duplicate_ids = await asyncio.gather(
+            request("Same idempotent request A", idempotency_key="same-start"),
+            request("Same idempotent request B", idempotency_key="same-start"),
+        )
+        assert duplicate_ids[0] == duplicate_ids[1]
+
+        async def pause_same_session():
+            async with factory() as db:
+                await db.get(User, user_id)
+                return await service.transition(
+                    db, user, duplicate_ids[0], "pause",
+                    at=datetime.now(timezone.utc), idempotency_key="same-pause",
+                )
+
+        await asyncio.gather(pause_same_session(), pause_same_session())
 
         async with factory() as db:
             state_count = await db.scalar(
@@ -113,10 +129,18 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests():
 
         assert len(set(session_ids)) == 4
         assert state_count == 1
-        assert session_count == 4
-        assert projection_count == 4
+        assert session_count == 5
+        assert projection_count == 5
         assert state is not None
-        assert state.revision == 4
+        assert state.revision == 6
+        paused_projection = await db.get(TrackingSessionState, duplicate_ids[0])
+        assert paused_projection is not None
+        assert paused_projection.status == "paused"
+        paused_segments = list((await db.scalars(
+            select(TrackingSegment).where(TrackingSegment.session_id == duplicate_ids[0])
+        )).all())
+        assert len(paused_segments) == 1
+        assert paused_segments[0].ended_at is not None
         assert max_critical_sections == 1
     finally:
         service._lock_user = original_lock_user
