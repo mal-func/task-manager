@@ -361,7 +361,7 @@ async def test_inactivity_review_resets_after_state_transition_and_invalid_actio
             TrackingSegment.session_id == session_id
         ).order_by(TrackingSegment.started_at))).all())
         assert len(segments) == 2
-        assert segments[0].ended_at == review_at + timedelta(minutes=1)
+        assert segments[0].ended_at.replace(tzinfo=timezone.utc) == review_at + timedelta(minutes=1)
         assert segments[1].ended_at is None
     await engine.dispose()
 
