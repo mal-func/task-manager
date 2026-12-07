@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 import pytest
 from app.domains.tracking.engine import duration_metrics, merge_intervals, validate_transition
+from app.domains.tracking.schemas import HistoricalSegment
 
 T0 = datetime(2026, 12, 7, 9, tzinfo=timezone.utc)
 
@@ -65,3 +66,22 @@ def test_multiple_background_sessions_are_grossly_summed_but_unique_time_is_not(
     assert metrics["backgroundSeconds"] == 90 * 60
     assert metrics["grossTrackedSeconds"] == 90 * 60
     assert metrics["uniqueElapsedSeconds"] == 60 * 60
+
+
+def test_historical_correction_segments_require_timezone_aware_timestamps():
+    with pytest.raises(ValueError, match="UTC offset"):
+        HistoricalSegment(
+            mode="focus",
+            started_at=datetime(2026, 12, 7, 9),
+            ended_at=datetime(2026, 12, 7, 10),
+        )
+
+
+def test_historical_correction_segments_normalize_to_utc():
+    segment_value = HistoricalSegment(
+        mode="focus",
+        started_at=datetime.fromisoformat("2026-12-07T15:00:00+05:30"),
+        ended_at=datetime.fromisoformat("2026-12-07T16:00:00+05:30"),
+    )
+    assert segment_value.started_at == T0
+    assert segment_value.ended_at == T0 + timedelta(hours=1)
