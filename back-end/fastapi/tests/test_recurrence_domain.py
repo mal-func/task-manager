@@ -214,8 +214,8 @@ def test_occurrence_patch_cannot_mix_status_and_reschedule():
 def test_recurrence_rule_persists_idempotency_key_and_request_hash():
     from app.domains.recurrence.models import RecurrenceRule
 
-    assert "idempotency_key" in RecurrenceRule.__table__.c
-    assert "request_hash" in RecurrenceRule.__table__.c
+    assert "idempotencyKey" in RecurrenceRule.__table__.c
+    assert "requestHash" in RecurrenceRule.__table__.c
     assert any(
         constraint.name == "uq_recurrence_rule_request_key"
         for constraint in RecurrenceRule.__table__.constraints
