@@ -23,7 +23,7 @@ Router: app.domains.planning.router.router (prefix /planning).
 - GET /planning/schedules?from=&to=&nodeId= — user-owned schedules.
 - POST /planning/schedules — create a schedule.
 - PATCH /planning/schedules/{id} — update a schedule; validates the resulting full schedule.
-- DELETE /planning/schedules/{id} — delete a schedule.
+- DELETE /planning/schedules/{id} — cancel a schedule while retaining its historical row.
 - GET /planning/calendar?from=&to=&scopeNodeId=&includeUnscheduled= — range-filtered schedules and optionally nodes with no active schedule.
 
 A period can represent a broad planned or availability window; a time_block represents an exact timed block; a deadline is an independent deadline and is not treated as a planned end. Multiple schedule rows per node are supported. Date-only boundaries remain SQL DATE values and are never coerced to midnight UTC.
