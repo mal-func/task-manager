@@ -58,9 +58,9 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
     local_start = left.date() - timedelta(days=1)
     local_end = right.date() + timedelta(days=1)
     query = query.where(or_(
-        and_(PlanningSchedule.planned_start_at.is_not(None), PlanningSchedule.planned_start_at < right,
-             or_(PlanningSchedule.planned_end_at.is_(None), PlanningSchedule.planned_end_at >= left)),
-        and_(PlanningSchedule.planned_start_at.is_(None), PlanningSchedule.planned_end_at.is_(None)),
+        and_(or_(PlanningSchedule.planned_start_at.is_(None), PlanningSchedule.planned_start_at < right),
+             or_(PlanningSchedule.planned_end_at.is_(None), PlanningSchedule.planned_end_at >= left),
+             or_(PlanningSchedule.planned_start_at.is_not(None), PlanningSchedule.planned_end_at.is_not(None))),
         and_(PlanningSchedule.planned_start_date.is_not(None), PlanningSchedule.planned_start_date <= local_end,
              or_(PlanningSchedule.planned_end_date.is_(None), PlanningSchedule.planned_end_date >= local_start)),
         and_(PlanningSchedule.deadline_at.is_not(None), PlanningSchedule.deadline_at >= left,
