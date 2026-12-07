@@ -22,7 +22,9 @@ def occurrence_dates(rule: RecurrenceRule, start: date, end: date):
         if rule.frequency == "daily":
             matches = day_delta >= 0 and day_delta % rule.interval == 0
         elif rule.frequency in {"weekly", "custom"}:
-            week_delta = day_delta // 7
+            # Week intervals are anchored to the Monday of startDate's calendar week.
+            week_start = rule.start_date - timedelta(days=rule.start_date.weekday())
+            week_delta = (cursor - week_start).days // 7
             matches = day_delta >= 0 and week_delta % rule.interval == 0 and cursor.weekday() in weekdays
         elif rule.frequency == "monthly":
             month_delta = (cursor.year - rule.start_date.year) * 12 + cursor.month - rule.start_date.month
@@ -50,15 +52,14 @@ def sequence_index(rule: RecurrenceRule, candidate: date) -> int:
         months = (candidate.year - rule.start_date.year) * 12 + candidate.month - rule.start_date.month
         return max(0, months // rule.interval)
     weekdays = set(rule.by_weekday or [rule.start_date.weekday()])
-    delta = (candidate - rule.start_date).days
-    week_index, day_index = divmod(delta, 7)
-    complete_active_weeks = (week_index + rule.interval - 1) // rule.interval
-    count = complete_active_weeks * len(weekdays)
+    week_start = rule.start_date - timedelta(days=rule.start_date.weekday())
+    week_index = (candidate - week_start).days // 7
+    # Count all matching weekdays in completed active weeks, then those before
+    # candidate in its current active week. The first week is clipped at startDate.
+    count = ((week_index + rule.interval - 1) // rule.interval) * len(weekdays)
     if week_index % rule.interval == 0:
-        count += sum(
-            1 for offset in range(day_index)
-            if (rule.start_date.weekday() + offset) % 7 in weekdays
-        )
+        lower_bound = rule.start_date.weekday() if week_index == 0 else 0
+        count += sum(1 for weekday in weekdays if lower_bound <= weekday < candidate.weekday())
     return count
 
 
