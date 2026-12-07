@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -50,6 +50,10 @@ class ScheduleCreate(APIModel):
             raise ValueError("date-only start cannot be paired with a datetime end")
         if self.planned_start_at and self.planned_end_date and self.planned_end_at is None:
             raise ValueError("datetime start cannot be paired with a date-only end")
+        for field in ("planned_start_at", "planned_end_at", "deadline_at"):
+            value = getattr(self, field)
+            if value is not None:
+                setattr(self, field, value.astimezone(timezone.utc))
         return self
 
 
