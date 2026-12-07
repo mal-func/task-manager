@@ -52,7 +52,7 @@ def sequence_index(rule: RecurrenceRule, candidate: date) -> int:
         if delta // 7 % rule.interval == 0 and cursor.weekday() in weekdays:
             count += 1
         cursor += timedelta(days=1)
-    return max(0, count - 1) if candidate in weekdays else count
+    return count
 
 
 def local_wall_time(day: date, wall_time: time, timezone_name: str) -> datetime:
