@@ -89,3 +89,31 @@ async def test_historical_correction_is_append_only_and_replaces_derived_duratio
         assert metrics["focusSeconds"] == 12 * 60
         assert metrics["grossTrackedSeconds"] == 12 * 60
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_inactivity_is_a_review_signal_and_persistent_background_is_exempt():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = str(uuid4())
+    origin = datetime(2026, 12, 7, 9, tzinfo=timezone.utc)
+    async with factory() as db:
+        user = User(id=user_id, email=f"{user_id}@example.test", name="Inactivity",
+            password_hash="unused")
+        db.add(user)
+        await db.commit()
+        focus_id = await service.start_session(db, user, SessionStart(mode="focus"), origin)
+        background_id = await service.start_session(db, user, SessionStart(mode="background",
+            persistent_background=True), origin)
+        now = origin + timedelta(hours=3)
+        state = await service.get_tracking_state(db, user, now, inactivity_threshold_seconds=60)
+        by_id = {item["id"]: item for item in state["sessions"]}
+        assert by_id[focus_id]["inactivityReviewRecommended"] is True
+        assert by_id[background_id]["inactivityReviewRecommended"] is False
+        await service.acknowledge_inactivity_review(db, user, focus_id, now)
+        state = await service.get_tracking_state(db, user, now, inactivity_threshold_seconds=60)
+        by_id = {item["id"]: item for item in state["sessions"]}
+        assert by_id[focus_id]["inactivityReviewRecommended"] is False
+    await engine.dispose()
