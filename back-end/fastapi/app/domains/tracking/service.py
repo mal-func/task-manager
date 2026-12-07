@@ -54,7 +54,27 @@ async def _existing_event(db, owner_id, idempotency_key):
         return None
     from app.domains.events.repository import get_by_idempotency_key
 
-    return await get_by_idempotency_key(db, owner_id, idempotency_key)
+    prior = await get_by_idempotency_key(db, owner_id, idempotency_key)
+    if prior is not None:
+        return prior
+    # Authentication may already have established a REPEATABLE READ snapshot.
+    # The repository's plain SELECT can therefore miss an event committed while
+    # this request waited for the per-user lock. Use a locking/current read as the
+    # fallback; it reads the same canonical domain_events store, not a local log.
+    try:
+        from app.domains.events.models import DomainEvent
+    except ImportError:
+        # Tracking's isolated tests install a recorder/repository contract stub.
+        return None
+    return await db.scalar(
+        select(DomainEvent)
+        .where(
+            DomainEvent.owner_id == owner_id,
+            DomainEvent.idempotency_key == idempotency_key,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
 
 
 def _is_replay(prior, *, event_type, entity_type, entity_id=None, session_id=None):
