@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { ArrowRight, Compass, Clock3, Layers3, Sparkles } from "lucide-react";
 import type { EngagementRecord, HierarchyGraph, HierarchyNode } from "@/features/hierarchy/types";
 import { childrenOf, descendantsOf, latestEngagements, lifeAreas } from "@/features/hierarchy/model";
@@ -21,17 +22,16 @@ function elapsedSeconds(session: EngagementRecord, now: number): number {
   return Math.max(0, (end - Date.parse(session.startedAt)) / 1000);
 }
 
-function areaUsage(area: HierarchyNode, graph: HierarchyGraph) {
+function areaUsage(area: HierarchyNode, graph: HierarchyGraph, now: number) {
   const ids = descendantsOf(area.id, graph.relationships);
   const sessions = graph.sessions.filter((session) => session.nodeId && ids.has(session.nodeId));
-  const now = Date.now();
   const seconds = sessions.reduce((total, session) => total + elapsedSeconds(session, now), 0);
   return { sessions: sessions.length, seconds, latest: sessions.reduce((max, item) => Math.max(max, Date.parse(item.startedAt)), 0) };
 }
 
-function relativeTime(timestamp: number): string {
+function relativeTime(timestamp: number, now: number): string {
   if (!timestamp) return "No recorded sessions yet";
-  const days = Math.floor((Date.now() - timestamp) / 86_400_000);
+  const days = Math.floor((now - timestamp) / 86_400_000);
   if (days <= 0) return "Engaged today";
   if (days === 1) return "Last engaged yesterday";
   if (days < 30) return `Last engaged ${days} days ago`;
@@ -45,9 +45,11 @@ export interface HomePageProps {
 }
 
 export default function HomePage({ graph, onExplore, onCreate }: HomePageProps) {
+  const [now, setNow] = useState(0);
+  useEffect(() => { setNow(Date.now()); }, []);
   const areas = lifeAreas(graph);
   const recentlyEngaged = latestEngagements(graph).filter((node) => node.type === "activity" || node.type === "subject" || node.type === "pursuit").slice(0, 4);
-  const areaStats = areas.map((area) => ({ area, usage: areaUsage(area, graph), children: childrenOf(area.id, graph.relationships, graph.nodes) }))
+  const areaStats = areas.map((area) => ({ area, usage: areaUsage(area, graph, now), children: childrenOf(area.id, graph.relationships, graph.nodes) }))
     .sort((a, b) => b.usage.latest - a.usage.latest);
   const latestSessions = [...graph.sessions].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)).slice(0, 4);
 
@@ -90,7 +92,7 @@ export default function HomePage({ graph, onExplore, onCreate }: HomePageProps) 
             return <button key={node.id} onClick={() => onExplore(node)} className="group rounded-xl border border-[#e8ece5] bg-white p-4 text-left shadow-[0_3px_14px_#26342005] transition hover:-translate-y-0.5 hover:border-[#cbd7c8]">
               <span className="text-[9px] font-bold uppercase tracking-[.13em] text-[#8a9a85]">{node.type.replace("_", " ")}</span>
               <strong className="mt-2 block font-[Manrope] text-base text-[#303a32]">{node.title}</strong>
-              <span className="mt-2 block text-xs text-[#899187]">{relativeTime(last)}</span>
+              <span className="mt-2 block text-xs text-[#899187]">{relativeTime(last, now)}</span>
               {(nextStep || checkpoint) && <span className="mt-3 block line-clamp-2 border-t border-[#f0f2ee] pt-3 text-xs leading-relaxed text-[#727d70]">{nextStep || checkpoint}</span>}
               <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#6e806b]">Restore context <ArrowRight size={13}/></span>
             </button>;
@@ -107,7 +109,7 @@ export default function HomePage({ graph, onExplore, onCreate }: HomePageProps) 
           {areaStats.map(({ area, usage, children }) => <button key={area.id} onClick={() => onExplore(area)} className="flex w-full items-center gap-4 border-b border-[#f0f2ee] px-4 py-4 text-left last:border-0 hover:bg-[#fafbf9] sm:px-5">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eff3ed] text-[#60775f]"><Compass size={18}/></span>
             <span className="min-w-0 flex-1"><strong className="block text-sm font-semibold text-[#3a443b]">{area.title}</strong><span className="mt-1 block truncate text-xs text-[#92998f]">{area.description || `${children.length} direct items`}</span></span>
-            <span className="hidden text-right sm:block"><strong className="block text-sm font-semibold text-[#596657]">{usage.sessions} {usage.sessions === 1 ? "session" : "sessions"} · {durationLabel(usage.seconds)} gross</strong><span className="text-[10px] text-[#92998f]">{relativeTime(usage.latest)}</span></span>
+            <span className="hidden text-right sm:block"><strong className="block text-sm font-semibold text-[#596657]">{usage.sessions} {usage.sessions === 1 ? "session" : "sessions"} · {durationLabel(usage.seconds)} gross</strong><span className="text-[10px] text-[#92998f]">{relativeTime(usage.latest, now)}</span></span>
             <ArrowRight size={16} className="text-[#a3ab9f}"/>
           </button>)}
         </div> : <div className="rounded-xl border border-dashed border-[#dce3d9] bg-white p-7 text-center"><p className="text-sm text-[#899187]">Start with a broad area such as Research, Health, Software or Leisure.</p><button onClick={() => onCreate("life_area")} className="mt-3 rounded-lg bg-[#506b59] px-4 py-2 text-xs font-semibold text-white">Create your first life area</button></div>}
@@ -121,7 +123,7 @@ export default function HomePage({ graph, onExplore, onCreate }: HomePageProps) 
             return <div key={session.id} className="flex items-start gap-3 px-4 py-3.5">
               <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#8aa18a]"/>
               <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-[#3a443b]">{node?.title ?? session.title}</p><p className="mt-1 text-xs text-[#92998f]">{new Date(session.startedAt).toLocaleString()} {session.timerState === "paused" || session.status === "paused" ? "· paused" : session.timerState === "break" ? "· on break" : session.timerState === "active" || session.status === "focus" || session.status === "background" || !session.endedAt ? "· active" : "· completed"}</p>{session.notes && <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#727d70]">{session.notes}</p>}</div>
-              {!session.endedAt && session.timerState !== "paused" && <span className="shrink-0 text-xs font-medium text-[#71836f]">{durationLabel(elapsedSeconds(session, Date.now()))} tracked</span>}
+              {!session.endedAt && session.timerState !== "paused" && <span className="shrink-0 text-xs font-medium text-[#71836f]">{durationLabel(elapsedSeconds(session, now))} tracked</span>}
             </div>;
           }) : <p className="p-5 text-sm text-[#92998f]">No engagement history recorded yet.</p>}
         </div>
