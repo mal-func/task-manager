@@ -1,29 +1,51 @@
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from uuid import uuid4
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.models import MemoryNode, MemorySession, User
 from .engine import ACTIVE_MODES, duration_metrics, validate_transition, utc
-from .models import FocusGroup, FocusGroupMembership, TrackingCorrection, TrackingEvent, TrackingSegment, TrackingSessionState, UserTrackingState
+from .models import (
+    FocusGroup, FocusGroupMembership, TrackingCorrection, TrackingEvent,
+    TrackingSegment, TrackingSessionState, UserTrackingState,
+)
+
 
 def now_utc() -> datetime:
     return datetime.now(timezone.utc)
 
+
+@asynccontextmanager
+async def _transaction(db: AsyncSession):
+    """Commit the request-scoped transaction, including auth dependency reads."""
+    try:
+        yield
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+
+
 async def _lock_user(db: AsyncSession, user_id: str, now: datetime) -> UserTrackingState:
+    # Lock before initialization to serialize first-use and all subsequent transitions.
+    await db.scalar(select(User.id).where(User.id == user_id).with_for_update())
     state = await db.get(UserTrackingState, user_id)
     if state is None:
         state = UserTrackingState(user_id=user_id, tracking_started_at=now, revision=0)
         db.add(state)
         await db.flush()
-    # The owning users row is the cross-worker serialization lock. SQLite ignores FOR UPDATE;
-    # production MySQL obtains an exclusive row lock here.
-    await db.scalar(select(User.id).where(User.id == user_id).with_for_update())
     return state
 
-async def _event(db, owner_id, event_type, entity_id, occurred_at, session_id=None, metadata=None, idempotency_key=None):
+
+async def _event(db, owner_id, event_type, entity_id, occurred_at, session_id=None,
+                 metadata=None, idempotency_key=None):
     if idempotency_key:
         existing = await db.scalar(select(TrackingEvent).where(
-            TrackingEvent.owner_id == owner_id, TrackingEvent.idempotency_key == idempotency_key
+            TrackingEvent.owner_id == owner_id,
+            TrackingEvent.idempotency_key == idempotency_key,
         ))
         if existing:
             return existing
@@ -36,6 +58,7 @@ async def _event(db, owner_id, event_type, entity_id, occurred_at, session_id=No
     db.add(event)
     return event
 
+
 async def _owned_session(db, user_id: str, session_id: str):
     row = await db.execute(select(MemorySession, TrackingSessionState).join(
         TrackingSessionState, TrackingSessionState.session_id == MemorySession.id
@@ -45,28 +68,38 @@ async def _owned_session(db, user_id: str, session_id: str):
         raise LookupError("Session not found.")
     return pair[0], pair[1]
 
-async def _close_segment(db, user_id, session_id, at):
+
+async def _close_segment(db, owner_id, session_id, at):
     segment = await db.scalar(select(TrackingSegment).where(
-        TrackingSegment.owner_id == user_id, TrackingSegment.session_id == session_id,
-        TrackingSegment.ended_at.is_(None)
+        TrackingSegment.owner_id == owner_id,
+        TrackingSegment.session_id == session_id,
+        TrackingSegment.ended_at.is_(None),
     ).with_for_update())
-    if segment is not None:
+    if segment:
         if utc(at) < utc(segment.started_at):
             raise ValueError("Transition timestamp precedes the open segment.")
         segment.ended_at = at
 
-async def _open_segment(db, user_id, session_id, mode, at):
-    db.add(TrackingSegment(id=str(uuid4()), owner_id=user_id, session_id=session_id,
-        mode=mode, started_at=at))
+
+async def _open_segment(db, owner_id, session_id, mode, at):
+    db.add(TrackingSegment(id=str(uuid4()), owner_id=owner_id,
+        session_id=session_id, mode=mode, started_at=at))
+
 
 async def start_session(db: AsyncSession, user: User, payload, at=None, idempotency_key=None):
     at = utc(at or now_utc())
     async with _transaction(db):
         state = await _lock_user(db, user.id, at)
+        if idempotency_key:
+            prior = await db.scalar(select(TrackingEvent).where(
+                TrackingEvent.owner_id == user.id,
+                TrackingEvent.idempotency_key == idempotency_key,
+            ))
+            if prior and prior.session_id:
+                return prior.session_id
         if payload.node_id:
             node = await db.scalar(select(MemoryNode).where(
-                MemoryNode.id == payload.node_id, MemoryNode.owner_id == user.id
-            ))
+                MemoryNode.id == payload.node_id, MemoryNode.owner_id == user.id))
             if node is None:
                 raise LookupError("Tracking target not found.")
             title = payload.title or node.title
@@ -75,37 +108,43 @@ async def start_session(db: AsyncSession, user: User, payload, at=None, idempote
         if payload.focus_group_id:
             group = await db.scalar(select(FocusGroup).where(
                 FocusGroup.id == payload.focus_group_id, FocusGroup.owner_id == user.id,
-                FocusGroup.ended_at.is_(None)
-            ))
+                FocusGroup.ended_at.is_(None)))
             if group is None:
                 raise LookupError("Focus group not found.")
-        session = MemorySession(id=str(uuid4()), owner_id=user.id, node_id=payload.node_id,
+        session = MemorySession(
+            id=str(uuid4()), owner_id=user.id, node_id=payload.node_id,
             title=title.strip(), started_at=at, ended_at=None, timer_state="completed",
-            state_started_at=None, accumulated_seconds=0, break_seconds=0)
+            state_started_at=None, accumulated_seconds=0, break_seconds=0,
+        )
         db.add(session)
         await db.flush()
-        projection = TrackingSessionState(session_id=session.id, owner_id=user.id,
-            status=payload.mode, current_state_since=at, focus_group_id=payload.focus_group_id,
-            persistent_background=payload.persistent_background)
-        db.add(projection)
+        db.add(TrackingSessionState(
+            session_id=session.id, owner_id=user.id, status=payload.mode,
+            current_state_since=at, focus_group_id=payload.focus_group_id,
+            persistent_background=payload.persistent_background,
+        ))
         await _open_segment(db, user.id, session.id, payload.mode, at)
         if payload.focus_group_id:
-            db.add(FocusGroupMembership(id=str(uuid4()), owner_id=user.id,
-                focus_group_id=payload.focus_group_id, session_id=session.id, joined_at=at))
+            db.add(FocusGroupMembership(
+                id=str(uuid4()), owner_id=user.id, focus_group_id=payload.focus_group_id,
+                session_id=session.id, joined_at=at,
+            ))
         await _event(db, user.id, "session_started", session.id, at, session.id,
             {"mode": payload.mode, "nodeId": payload.node_id}, idempotency_key)
         state.revision += 1
     return session.id
 
-async def transition(db: AsyncSession, user: User, session_id: str, action: str, mode=None, at=None, idempotency_key=None):
+
+async def transition(db: AsyncSession, user: User, session_id: str, action: str,
+                     mode=None, at=None, idempotency_key=None):
     at = utc(at or now_utc())
     async with _transaction(db):
         state = await _lock_user(db, user.id, at)
         session, projection = await _owned_session(db, user.id, session_id)
         if idempotency_key:
             prior = await db.scalar(select(TrackingEvent).where(
-                TrackingEvent.owner_id == user.id, TrackingEvent.idempotency_key == idempotency_key
-            ))
+                TrackingEvent.owner_id == user.id,
+                TrackingEvent.idempotency_key == idempotency_key))
             if prior:
                 return session.id
         next_status = validate_transition(projection.status, action, mode)
@@ -118,24 +157,23 @@ async def transition(db: AsyncSession, user: User, session_id: str, action: str,
         projection.revision += 1
         if next_status == "completed":
             session.ended_at = at
-        if action == "pause":
-            await db.execute(select(FocusGroupMembership).where(
-                FocusGroupMembership.session_id == session.id,
-                FocusGroupMembership.owner_id == user.id, FocusGroupMembership.left_at.is_(None)
-            ).with_for_update())
+        if action in {"pause", "complete"}:
             memberships = await db.scalars(select(FocusGroupMembership).where(
+                FocusGroupMembership.owner_id == user.id,
                 FocusGroupMembership.session_id == session.id,
-                FocusGroupMembership.owner_id == user.id, FocusGroupMembership.left_at.is_(None)
-            ))
+                FocusGroupMembership.left_at.is_(None),
+            ).with_for_update())
             for membership in memberships:
                 membership.left_at = at
             projection.focus_group_id = None
         await _event(db, user.id, {
             "pause": "session_paused", "resume": "session_resumed",
             "set-mode": "session_mode_changed", "complete": "session_completed",
-        }[action], session.id, at, session.id, {"from": previous, "to": next_status}, idempotency_key)
+        }[action], session.id, at, session.id,
+            {"from": previous, "to": next_status}, idempotency_key)
         state.revision += 1
     return session.id
+
 
 async def create_focus_group(db: AsyncSession, user: User, title=None, at=None):
     at = utc(at or now_utc())
@@ -149,25 +187,26 @@ async def create_focus_group(db: AsyncSession, user: User, title=None, at=None):
         state.revision += 1
     return group.id
 
-async def change_group_membership(db: AsyncSession, user: User, group_id: str, session_ids: list[str], add: bool, at=None):
+
+async def change_group_membership(db: AsyncSession, user: User, group_id: str,
+                                  session_ids: list[str], add: bool, at=None):
     at = utc(at or now_utc())
     async with _transaction(db):
         state = await _lock_user(db, user.id, at)
         group = await db.scalar(select(FocusGroup).where(
-            FocusGroup.id == group_id, FocusGroup.owner_id == user.id, FocusGroup.ended_at.is_(None)
-        ).with_for_update())
+            FocusGroup.id == group_id, FocusGroup.owner_id == user.id,
+            FocusGroup.ended_at.is_(None)).with_for_update())
         if group is None:
             raise LookupError("Focus group not found.")
         for session_id in session_ids:
-            session, projection = await _owned_session(db, user.id, session_id)
+            _, projection = await _owned_session(db, user.id, session_id)
+            existing = await db.scalar(select(FocusGroupMembership).where(
+                FocusGroupMembership.owner_id == user.id,
+                FocusGroupMembership.session_id == session_id,
+                FocusGroupMembership.left_at.is_(None)))
             if add:
                 if projection.status != "focus":
                     raise ValueError("Only Focus sessions can join a focus group.")
-                existing = await db.scalar(select(FocusGroupMembership).where(
-                    FocusGroupMembership.owner_id == user.id,
-                    FocusGroupMembership.session_id == session_id,
-                    FocusGroupMembership.left_at.is_(None)
-                ))
                 if existing and existing.focus_group_id != group_id:
                     raise ValueError("Session already belongs to another current focus group.")
                 if not existing:
@@ -175,17 +214,12 @@ async def change_group_membership(db: AsyncSession, user: User, group_id: str, s
                         focus_group_id=group_id, session_id=session_id, joined_at=at))
                 projection.focus_group_id = group_id
             else:
-                membership = await db.scalar(select(FocusGroupMembership).where(
-                    FocusGroupMembership.owner_id == user.id,
-                    FocusGroupMembership.focus_group_id == group_id,
-                    FocusGroupMembership.session_id == session_id,
-                    FocusGroupMembership.left_at.is_(None)
-                ))
-                if membership:
-                    membership.left_at = at
+                if existing and existing.focus_group_id == group_id:
+                    existing.left_at = at
                 if projection.focus_group_id == group_id:
                     projection.focus_group_id = None
         state.revision += 1
+
 
 async def close_focus_group(db: AsyncSession, user: User, group_id: str, at=None):
     at = utc(at or now_utc())
@@ -193,15 +227,13 @@ async def close_focus_group(db: AsyncSession, user: User, group_id: str, at=None
         state = await _lock_user(db, user.id, at)
         group = await db.scalar(select(FocusGroup).where(
             FocusGroup.id == group_id, FocusGroup.owner_id == user.id,
-            FocusGroup.ended_at.is_(None)
-        ).with_for_update())
+            FocusGroup.ended_at.is_(None)).with_for_update())
         if group is None:
             raise LookupError("Focus group not found.")
         memberships = await db.scalars(select(FocusGroupMembership).where(
             FocusGroupMembership.owner_id == user.id,
             FocusGroupMembership.focus_group_id == group_id,
-            FocusGroupMembership.left_at.is_(None)
-        ))
+            FocusGroupMembership.left_at.is_(None)))
         for membership in memberships:
             membership.left_at = at
             projection = await db.get(TrackingSessionState, membership.session_id)
@@ -212,6 +244,7 @@ async def close_focus_group(db: AsyncSession, user: User, group_id: str, at=None
             state.current_focus_group_id = None
         await _event(db, user.id, "focus_group_closed", group.id, at)
         state.revision += 1
+
 
 async def correct_session(db: AsyncSession, user: User, session_id: str, payload, at=None):
     at = utc(at or now_utc())
@@ -230,21 +263,61 @@ async def correct_session(db: AsyncSession, user: User, session_id: str, payload
             start, end = utc(item.started_at), utc(item.ended_at)
             if end <= start or (previous_end and start < previous_end):
                 raise ValueError("Corrected segments must be positive and non-overlapping.")
-            normalized.append({"mode": item.mode, "startedAt": start.isoformat(), "endedAt": end.isoformat()})
+            normalized.append({"mode": item.mode, "startedAt": start.isoformat(),
+                "endedAt": end.isoformat()})
             previous_end = end
-        # Append an overlay; never delete the original historical segments.
-        db.add(TrackingCorrection(id=str(uuid4()), owner_id=user.id, session_id=session.id,
-            reason=payload.reason, segments_json=normalized, corrected_at=at))
+        # Append an overlay; original segments and event history remain untouched.
+        db.add(TrackingCorrection(id=str(uuid4()), owner_id=user.id,
+            session_id=session.id, reason=payload.reason, segments_json=normalized,
+            corrected_at=at))
         session.started_at = ordered[0].started_at
         if projection.status == "completed":
             session.ended_at = ordered[-1].ended_at
         await _event(db, user.id, "session_corrected", session.id, at, session.id,
             {"reason": payload.reason, "segments": len(ordered)})
         state.revision += 1
+
+
+async def get_tracking_state(db: AsyncSession, user: User, at=None,
+                             inactivity_threshold_seconds=3600):
+    at = utc(at or now_utc())
+    rows = await db.execute(select(MemorySession, TrackingSessionState).join(
+        TrackingSessionState, TrackingSessionState.session_id == MemorySession.id
+    ).where(MemorySession.owner_id == user.id).order_by(MemorySession.started_at.desc()))
+    sessions = []
+    for session, projection in rows:
+        elapsed = (max(0, int((at - utc(projection.current_state_since)).total_seconds()))
+            if projection.current_state_since and projection.status in ACTIVE_MODES else 0)
+        needs_review = (
+            projection.status in ACTIVE_MODES and not projection.persistent_background
+            and elapsed >= inactivity_threshold_seconds
+            and projection.inactivity_reviewed_at is None
+        )
+        sessions.append({
+            "id": session.id, "nodeId": session.node_id, "title": session.title,
+            "status": projection.status, "startedAt": utc(session.started_at).isoformat(),
+            "endedAt": utc(session.ended_at).isoformat() if session.ended_at else None,
+            "currentStateSince": utc(projection.current_state_since).isoformat()
+                if projection.current_state_since else None,
+            "focusGroupId": projection.focus_group_id,
+            "persistentBackground": projection.persistent_background,
+            "inactivityReviewRecommended": needs_review,
+            "currentStateElapsedSeconds": elapsed,
+        })
+    state = await db.get(UserTrackingState, user.id)
+    group = await db.get(FocusGroup, state.current_focus_group_id) if state and state.current_focus_group_id else None
+    return {
+        "currentFocusGroup": ({"id": group.id, "title": group.title}
+            if group and not group.ended_at else None),
+        "sessions": sessions, "revision": state.revision if state else 0,
+        "trackingStartedAt": utc(state.tracking_started_at).isoformat()
+            if state and state.tracking_started_at else None,
+    }
+
+
 async def get_metrics(db: AsyncSession, user: User, start: datetime, end: datetime):
     segments = list((await db.scalars(select(TrackingSegment).where(
-        TrackingSegment.owner_id == user.id,
-        TrackingSegment.started_at < end,
+        TrackingSegment.owner_id == user.id, TrackingSegment.started_at < end,
         (TrackingSegment.ended_at.is_(None)) | (TrackingSegment.ended_at > start)
     ))).all())
     corrections = (await db.scalars(select(TrackingCorrection).where(
@@ -261,4 +334,5 @@ async def get_metrics(db: AsyncSession, user: User, start: datetime, end: dateti
                     started_at=datetime.fromisoformat(item["startedAt"]),
                     ended_at=datetime.fromisoformat(item["endedAt"])))
     state = await db.get(UserTrackingState, user.id)
-    return duration_metrics(segments, start, end, state.tracking_started_at if state else None)
+    return duration_metrics(segments, start, end,
+        state.tracking_started_at if state else None)
