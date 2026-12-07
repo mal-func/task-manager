@@ -85,9 +85,10 @@ async def complete(session_id: str, user: User = Depends(get_current_user), _csr
 
 @router.post("/sessions/{session_id}/correct")
 async def correct(session_id: str, payload: SessionCorrection, user: User = Depends(get_current_user),
-    _csrf: None = Depends(require_csrf), db: AsyncSession = Depends(get_db)):
+    _csrf: None = Depends(require_csrf), db: AsyncSession = Depends(get_db),
+    key: str | None = Header(default=None, alias="Idempotency-Key")):
     try:
-        await service.correct_session(db, user, session_id, payload)
+        await service.correct_session(db, user, session_id, payload, idempotency_key=key)
     except (LookupError, ValueError) as exc:
         _raise(exc)
     return success({"sessionId": session_id, "corrected": True})
