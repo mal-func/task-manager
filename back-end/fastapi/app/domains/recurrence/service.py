@@ -45,108 +45,13 @@ def sequence_index(rule: RecurrenceRule, candidate: date) -> int:
         months = (candidate.year - rule.start_date.year) * 12 + candidate.month - rule.start_date.month
         return max(0, months // rule.interval)
     weekdays = set(rule.by_weekday or [rule.start_date.weekday()])
-    count = 0
-    cursor = rule.start_date
-    while cursor < candidate:
-        delta = (cursor - rule.start_date).days
-        if delta // 7 % rule.interval == 0 and cursor.weekday() in weekdays:
-            count += 1
-        cursor += timedelta(days=1)
-    return count
-
-
-def local_wall_time(day: date, wall_time: time, timezone_name: str) -> datetime:
-    """Resolve a local wall time; choose earlier fold and shift gaps forward."""
-    zone = ZoneInfo(timezone_name)
-    naive = datetime.combine(day, wall_time.replace(tzinfo=None))
-    candidate = naive.replace(tzinfo=zone, fold=0)
-    round_trip = candidate.astimezone(timezone.utc).astimezone(zone).replace(tzinfo=None)
-    if round_trip == naive:
-        return candidate.astimezone(timezone.utc)
-    # Nonexistent spring-forward wall times move forward to the first valid minute.
-    for minutes in range(1, 181):
-        shifted = naive + timedelta(minutes=minutes)
-        candidate = shifted.replace(tzinfo=zone, fold=0)
-        if candidate.astimezone(timezone.utc).astimezone(zone).replace(tzinfo=None) == shifted:
-            return candidate.astimezone(timezone.utc)
-    raise ValueError(f"Could not resolve local time {naive} in {timezone_name}")
-
-
-async def materialize_occurrences(
-    db: AsyncSession,
-    rule: RecurrenceRule,
-    start: date,
-    end: date,
-) -> list[TaskOccurrence]:
-    """Insert missing rule/date rows; unique occurrence keys make retries safe."""
-    existing = await db.scalars(select(TaskOccurrence).where(
-        TaskOccurrence.owner_id == rule.owner_id,
-        TaskOccurrence.recurrence_rule_id == rule.id,
-    ))
-    keys = {item.occurrence_key for item in existing}
-    created: list[TaskOccurrence] = []
-    for day in occurrence_dates(rule, start, end):
-        key = day.isoformat() if rule.local_time is None else f"{day.isoformat()}T{rule.local_time[:5]}"
-        if key in keys:
-            continue
-        start_at = local_wall_time(day, time.fromisoformat(rule.local_time), rule.timezone) if rule.local_time else None
-        end_at = start_at + timedelta(seconds=rule.duration_seconds) if start_at and rule.duration_seconds else None
-        item = TaskOccurrence(
-            owner_id=rule.owner_id, recurrence_rule_id=rule.id, node_id=rule.node_id,
-            occurrence_key=key, scheduled_date=day, scheduled_start_at=start_at,
-            scheduled_end_at=end_at, status="pending",
+    delta = (candidate - rule.start_date).days
+    week_index, day_index = divmod(delta, 7)
+    complete_active_weeks = (week_index + rule.interval - 1) // rule.interval
+    count = complete_active_weeks * len(weekdays)
+    if week_index % rule.interval == 0:
+        count += sum(
+            1 for offset in range(day_index)
+            if (rule.start_date.weekday() + offset) % 7 in weekdays
         )
-        db.add(item)
-        created.append(item)
-        keys.add(key)
-    return created
-
-
-def mark_overdue(occurrence: TaskOccurrence, now: datetime, timezone_name: str) -> None:
-    if occurrence.status != "pending":
-        return
-    if occurrence.scheduled_start_at is not None:
-        due = occurrence.scheduled_start_at
-        if due.tzinfo is None:
-            due = due.replace(tzinfo=timezone.utc)
-        is_due = due <= now
-    elif occurrence.scheduled_date is not None:
-        is_due = now.astimezone(ZoneInfo(timezone_name)).date() > occurrence.scheduled_date
-    else:
-        is_due = False
-    if is_due:
-        occurrence.status = "overdue"
-
-
-def transition_occurrence_status(occurrence: TaskOccurrence, status: str, now: datetime) -> None:
-    """Apply a user action without allowing terminal occurrences to be reopened."""
-    if occurrence.status in {"completed", "skipped", "dismissed", "rescheduled"}:
-        if status != occurrence.status:
-            raise ValueError("A closed occurrence cannot change state")
-        return
-    if status not in {"in_progress", "completed", "skipped", "dismissed"}:
-        raise ValueError("Unsupported occurrence transition")
-    occurrence.status = status
-    occurrence.completed_at = now if status == "completed" else None
-    occurrence.updated_at = now
-
-
-def make_rescheduled_occurrence(occurrence: TaskOccurrence, **changes) -> TaskOccurrence:
-    """Create a replacement occurrence while retaining the original as history."""
-    if occurrence.status in {"completed", "skipped", "dismissed", "rescheduled"}:
-        raise ValueError("This occurrence can no longer be rescheduled")
-    replacement = TaskOccurrence(
-        owner_id=occurrence.owner_id,
-        recurrence_rule_id=occurrence.recurrence_rule_id,
-        node_id=occurrence.node_id,
-        schedule_id=occurrence.schedule_id,
-        occurrence_key=f"rescheduled:{occurrence.id}",
-        scheduled_date=changes.get("scheduled_date", occurrence.scheduled_date),
-        scheduled_start_at=changes.get("scheduled_start_at", occurrence.scheduled_start_at),
-        scheduled_end_at=changes.get("scheduled_end_at", occurrence.scheduled_end_at),
-        deadline_at=changes.get("deadline_at", occurrence.deadline_at),
-        status="pending",
-        rescheduled_from_occurrence_id=occurrence.id,
-    )
-    occurrence.status = "rescheduled"
-    return replacement
+    return count
