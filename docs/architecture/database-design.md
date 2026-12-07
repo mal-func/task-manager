@@ -188,7 +188,7 @@ Store local recurrence semantics and timezone, then derive UTC occurrence instan
 Fields:
 - id
 - ownerId
-- recurrenceRuleId (nullable for one-off scheduled task occurrence)
+- recurrenceRuleId (required; one-off schedules do not create task_occurrences)
 - nodeId
 - scheduleId (nullable)
 - occurrenceKey (stable unique key per rule and local date/time)
