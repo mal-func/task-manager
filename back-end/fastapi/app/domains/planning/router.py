@@ -10,7 +10,7 @@ from app.database import get_db
 from app.dependencies import get_current_user, require_csrf
 from app.domains.planning.models import PlanningSchedule
 from app.domains.planning.schemas import ScheduleCreate, SchedulePatch
-from app.domains.planning.service import get_schedulable_node, merged_schedule_payload
+from app.domains.planning.service import get_schedulable_node, get_scope_node_ids, merged_schedule_payload
 from app.models import MemoryNode, User
 from app.responses import success
 
@@ -236,8 +236,13 @@ async def planning_calendar(
         PlanningSchedule.status == "active",
         or_(period_window, deadline_window),
     )
+    scope_node_ids = None
     if scope_node_id:
-        query = query.where(PlanningSchedule.node_id == scope_node_id)
+        try:
+            scope_node_ids = await get_scope_node_ids(db, user.id, scope_node_id)
+        except LookupError as exc:
+            raise HTTPException(404, detail=("NOT_FOUND", str(exc))) from None
+        query = query.where(PlanningSchedule.node_id.in_(scope_node_ids))
     rows = list(await db.scalars(query.order_by(PlanningSchedule.planned_start_at, PlanningSchedule.planned_start_date)))
     unscheduled = []
     if include_unscheduled:
@@ -249,8 +254,8 @@ async def planning_calendar(
             MemoryNode.node_type.in_(["life_area", "activity", "subject", "pursuit", "action", "task"]),
             MemoryNode.id.not_in(scheduled_node_ids),
         )
-        if scope_node_id:
-            nodes_query = nodes_query.where(MemoryNode.id == scope_node_id)
+        if scope_node_ids is not None:
+            nodes_query = nodes_query.where(MemoryNode.id.in_(scope_node_ids))
         unscheduled = [
             {"id": node.id, "type": node.node_type, "title": node.title}
             for node in await db.scalars(nodes_query.order_by(MemoryNode.title))
