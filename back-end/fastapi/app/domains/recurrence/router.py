@@ -1,6 +1,7 @@
 """Recurrence rule and materialized occurrence API."""
 from datetime import date, datetime, time, timedelta, timezone
-from uuid import uuid4\nfrom zoneinfo import ZoneInfo
+from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
