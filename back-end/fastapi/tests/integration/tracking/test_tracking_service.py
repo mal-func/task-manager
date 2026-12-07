@@ -146,6 +146,12 @@ async def test_inactivity_is_a_review_signal_and_persistent_background_is_exempt
         by_id = {item["id"]: item for item in state["sessions"]}
         assert by_id[focus_id]["inactivityReviewRecommended"] is True
         assert by_id[background_id]["inactivityReviewRecommended"] is False
+        with pytest.raises(ValueError, match="threshold"):
+            await service.acknowledge_inactivity_review(
+                db, user, focus_id, origin + timedelta(minutes=30)
+            )
+        with pytest.raises(ValueError, match="exempt"):
+            await service.acknowledge_inactivity_review(db, user, background_id, now)
         await service.acknowledge_inactivity_review(db, user, focus_id, now)
         state = await service.get_tracking_state(db, user, now, inactivity_threshold_seconds=60)
         by_id = {item["id"]: item for item in state["sessions"]}
