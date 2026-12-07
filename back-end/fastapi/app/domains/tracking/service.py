@@ -186,14 +186,21 @@ async def transition(db: AsyncSession, user: User, session_id: str, action: str,
     return session.id
 
 
-async def create_focus_group(db: AsyncSession, user: User, title=None, at=None):
+async def create_focus_group(db: AsyncSession, user: User, title=None, at=None, idempotency_key=None):
     at = utc(at or now_utc())
     async with _transaction(db):
         state = await _lock_user(db, user.id, at)
+        if idempotency_key:
+            prior = await db.scalar(select(TrackingEvent).where(
+                TrackingEvent.owner_id == user.id,
+                TrackingEvent.idempotency_key == idempotency_key))
+            if prior and prior.entity_type == "focus_group":
+                return prior.entity_id
         group = FocusGroup(id=str(uuid4()), owner_id=user.id, title=title,
             started_at=at, ended_at=None)
         db.add(group)
-        await _event(db, user.id, "focus_group_created", group.id, at, metadata={"title": title})
+        await _event(db, user.id, "focus_group_created", group.id, at,
+            metadata={"title": title}, idempotency_key=idempotency_key)
         state.current_focus_group_id = group.id
         state.revision += 1
     return group.id
