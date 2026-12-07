@@ -104,8 +104,10 @@ Conceptual fields:
     deadlineAt: UTC datetime | null
     targetDurationSeconds: integer | null
     timezone: IANA timezone
-    scheduleKind: period | time_block | deadline
+    scheduleKind: period | time_block | deadline | availability
     createdAt: UTC datetime
+    idempotencyKey: string | null
+    requestHash: SHA-256 hex | null
 
 All schedule fields are optional except the owning node and schedule identity. Date-only schedules must be representable without inventing a time. Do not force schedules onto every task.
 
@@ -117,6 +119,12 @@ Core endpoints:
 - GET /planning/calendar?from=&to=&scopeNodeId=
 
 A node can have a broad planned period while child tasks remain unscheduled. A deadline is not equivalent to a planned end.
+
+availability is a distinct user-level window, not a planned commitment: nodeId is null, both window boundaries are required, and the boundaries must be either both date-only or both offset-aware instants. It cannot carry a deadline or target duration. Availability has no effect on tracking state or actual-time records.
+
+scopeNodeId on calendar/planned-timeline reads means the selected node plus all transitive primary descendants. Primary hierarchy edges are part of (child source -> parent target) and contains (parent source -> child target); cross-links are excluded. The one-primary-parent invariant applies.
+
+POST /planning/schedules and POST /recurrence/rules require Idempotency-Key (8–128 characters). Persist the key and SHA-256 hash of the normalized request on the created row, with a unique (ownerId, idempotencyKey) constraint. Same key + same payload replays the original resource; same key + different payload returns 409. Keys are scoped independently per endpoint/table. Legacy rows may retain null keys.
 
 ## 5. Recurrence contract
 
@@ -156,6 +164,8 @@ Core endpoints:
 - PATCH /recurrence/occurrences/{id}
 
 Generation must be idempotent for a rule/date/time-zone combination.
+
+Weekday numbering is Monday=0 through Sunday=6. Weekly rules without byWeekday use the weekday of startDate; custom rules require byWeekday and interpret interval as every N weeks anchored to the week containing startDate. Monthly rules are anchored to the day number of startDate, clamped to the final day of shorter months (Jan 31 -> Feb 28/29 -> Mar 31). During a DST fall-back fold, choose the earlier offset (fold=0). During a spring-forward gap, shift forward to the first valid local minute.
 
 ## 6. Event contract
 
@@ -203,7 +213,7 @@ Core endpoints:
 - POST /reminders/{id}/snooze
 - POST /reminders/{id}/dismiss
 
-Delivery must be idempotent and retryable. In-app delivery is the first supported channel; provider adapters can add push notifications later.
+A date-only occurrence has no delivery instant. A reminder referencing it must supply an explicit fireAt; the system must not infer midnight or another default time. Delivery must be idempotent and retryable. In-app delivery is the first supported channel; provider adapters can add push notifications later.
 
 ## 8. Timeline read contracts
 
