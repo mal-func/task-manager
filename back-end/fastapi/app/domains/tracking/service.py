@@ -57,6 +57,20 @@ async def _existing_event(db, owner_id, idempotency_key):
     return await get_by_idempotency_key(db, owner_id, idempotency_key)
 
 
+def _is_replay(prior, *, event_type, entity_type, entity_id=None, session_id=None):
+    if prior is None:
+        return False
+    matches = (
+        prior.event_type == event_type
+        and prior.entity_type == entity_type
+        and (entity_id is None or prior.entity_id == entity_id)
+        and (session_id is None or prior.session_id == session_id)
+    )
+    if not matches:
+        raise ValueError("Idempotency key was already used for a different operation.")
+    return True
+
+
 async def _event(db, owner_id, event_type, entity_id, occurred_at, session_id=None,
                  metadata=None, idempotency_key=None):
     from app.domains.events.recorder import record_event
@@ -134,7 +148,10 @@ async def start_session(db: AsyncSession, user: User, payload, at=None, idempote
         if state.tracking_started_at is None:
             state.tracking_started_at = at
         prior = await _existing_event(db, user.id, idempotency_key)
-        if prior and prior.session_id:
+        if _is_replay(
+            prior, event_type="session_started", entity_type="session",
+            session_id=prior.session_id if prior else None,
+        ):
             return prior.session_id
         if payload.node_id:
             node = await db.scalar(select(MemoryNode).where(
@@ -182,8 +199,17 @@ async def transition(db: AsyncSession, user: User, session_id: str, action: str,
     async with _transaction(db):
         state = await _lock_user(db, user.id, at)
         session, projection = await _owned_session(db, user.id, session_id)
+        event_type = {
+            "pause": "session_paused", "resume": "session_resumed",
+            "set-mode": "session_mode_changed", "complete": "session_completed",
+        }.get(action)
+        if event_type is None:
+            raise ValueError(f"Unknown tracking action: {action}.")
         prior = await _existing_event(db, user.id, idempotency_key)
-        if prior:
+        if _is_replay(
+            prior, event_type=event_type, entity_type="session",
+            entity_id=session.id, session_id=session.id,
+        ):
             return session.id
         next_status = validate_transition(projection.status, action, mode)
         await _close_segment(db, user.id, session.id, at, required=projection.status in ACTIVE_MODES)
@@ -205,10 +231,7 @@ async def transition(db: AsyncSession, user: User, session_id: str, action: str,
             for membership in memberships:
                 membership.left_at = at
             projection.focus_group_id = None
-        await _event(db, user.id, {
-            "pause": "session_paused", "resume": "session_resumed",
-            "set-mode": "session_mode_changed", "complete": "session_completed",
-        }[action], session.id, at, session.id,
+        await _event(db, user.id, event_type, session.id, at, session.id,
             {"from": previous, "to": next_status}, idempotency_key)
         state.revision += 1
     return session.id
@@ -219,7 +242,10 @@ async def create_focus_group(db: AsyncSession, user: User, title=None, at=None, 
     async with _transaction(db):
         state = await _lock_user(db, user.id, at)
         prior = await _existing_event(db, user.id, idempotency_key)
-        if prior and prior.entity_type == "focus_group":
+        if _is_replay(
+            prior, event_type="focus_group_created", entity_type="focus_group",
+            entity_id=prior.entity_id if prior else None,
+        ):
             return prior.entity_id
         group = FocusGroup(id=str(uuid4()), owner_id=user.id, title=title,
             started_at=at, ended_at=None)
@@ -295,7 +321,10 @@ async def correct_session(db: AsyncSession, user: User, session_id: str, payload
         state = await _lock_user(db, user.id, at)
         session, projection = await _owned_session(db, user.id, session_id)
         prior = await _existing_event(db, user.id, idempotency_key)
-        if prior:
+        if _is_replay(
+            prior, event_type="session_corrected", entity_type="session",
+            entity_id=session.id, session_id=session.id,
+        ):
             return session.id
         if projection.status in ACTIVE_MODES:
             await _close_segment(db, user.id, session.id, at, required=True)
