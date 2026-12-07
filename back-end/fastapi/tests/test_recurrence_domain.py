@@ -1,0 +1,148 @@
+from datetime import date, datetime, time, timezone
+from types import SimpleNamespace
+
+import pytest
+from pydantic import ValidationError
+
+from app.domains.recurrence.schemas import OccurrencePatch, RecurrenceRuleCreate
+from app.domains.recurrence.service import (
+    local_wall_time,
+    make_rescheduled_occurrence,
+    mark_overdue,
+    occurrence_dates,
+    transition_occurrence_status,
+)
+
+
+def rule(**overrides):
+    values = {
+        "start_date": date(2026, 1, 1),
+        "end_date": None,
+        "frequency": "daily",
+        "interval": 1,
+        "by_weekday": None,
+        "max_occurrences": None,
+        "local_time": None,
+        "timezone": "UTC",
+        "duration_seconds": None,
+        "owner_id": "owner",
+        "node_id": "node",
+        "id": "rule",
+    }
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def test_daily_interval_and_max_occurrences():
+    item = rule(interval=2, max_occurrences=3)
+    assert list(occurrence_dates(item, date(2026, 1, 1), date(2026, 1, 10))) == [
+        date(2026, 1, 1), date(2026, 1, 3), date(2026, 1, 5)
+    ]
+
+
+def test_weekly_by_weekday_and_interval():
+    item = rule(
+        frequency="weekly", interval=2, start_date=date(2026, 1, 5),
+        by_weekday=[0, 2], max_occurrences=4,
+    )
+    assert list(occurrence_dates(item, date(2026, 1, 1), date(2026, 1, 31))) == [
+        date(2026, 1, 5), date(2026, 1, 7),
+        date(2026, 1, 19), date(2026, 1, 21),
+    ]
+
+
+def test_custom_recurrence_uses_interval_weeks_and_required_weekdays():
+    item = rule(
+        frequency="custom", interval=2, start_date=date(2026, 1, 5),
+        by_weekday=[1, 3],
+    )
+    assert list(occurrence_dates(item, date(2026, 1, 1), date(2026, 1, 25))) == [
+        date(2026, 1, 6), date(2026, 1, 8),
+        date(2026, 1, 20), date(2026, 1, 22),
+    ]
+
+
+def test_monthly_recurrence_clamps_to_last_day_of_short_month():
+    item = rule(frequency="monthly", start_date=date(2026, 1, 31))
+    assert list(occurrence_dates(item, date(2026, 1, 1), date(2026, 4, 30))) == [
+        date(2026, 1, 31), date(2026, 2, 28),
+        date(2026, 3, 31), date(2026, 4, 30),
+    ]
+
+
+def test_date_range_and_end_date_are_inclusive():
+    item = rule(end_date=date(2026, 1, 3))
+    assert list(occurrence_dates(item, date(2026, 1, 2), date(2026, 1, 9))) == [
+        date(2026, 1, 2), date(2026, 1, 3)
+    ]
+
+
+def test_daily_local_time_is_generated_as_utc_in_asia_kolkata():
+    instant = local_wall_time(date(2026, 7, 1), time(9, 15), "Asia/Kolkata")
+    assert instant == datetime(2026, 7, 1, 3, 45, tzinfo=timezone.utc)
+
+
+def test_nonexistent_dst_wall_time_moves_forward_to_first_valid_minute():
+    instant = local_wall_time(date(2026, 3, 8), time(2, 30), "America/New_York")
+    assert instant == datetime(2026, 3, 8, 7, 0, tzinfo=timezone.utc)
+
+
+def test_ambiguous_dst_wall_time_uses_earlier_fold():
+    instant = local_wall_time(date(2026, 11, 1), time(1, 30), "America/New_York")
+    assert instant == datetime(2026, 11, 1, 5, 30, tzinfo=timezone.utc)
+
+
+def test_date_only_occurrence_becomes_overdue_after_local_calendar_day():
+    occurrence = SimpleNamespace(status="pending", scheduled_start_at=None, scheduled_date=date(2026, 1, 1))
+    mark_overdue(occurrence, datetime(2026, 1, 2, 0, 1, tzinfo=timezone.utc), "Asia/Kolkata")
+    assert occurrence.status == "overdue"
+
+
+def test_completed_occurrence_is_terminal_and_has_completion_timestamp():
+    occurrence = SimpleNamespace(status="pending", completed_at=None, updated_at=None)
+    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    transition_occurrence_status(occurrence, "completed", now)
+    assert occurrence.status == "completed"
+    assert occurrence.completed_at == now
+    with pytest.raises(ValueError, match="closed"):
+        transition_occurrence_status(occurrence, "in_progress", now)
+
+
+def test_rescheduling_preserves_old_occurrence_and_links_replacement():
+    original = SimpleNamespace(
+        id="old", owner_id="owner", recurrence_rule_id="rule", node_id="node",
+        schedule_id=None, occurrence_key="2026-01-01", scheduled_date=date(2026, 1, 1),
+        scheduled_start_at=None, scheduled_end_at=None, deadline_at=None, status="pending",
+    )
+    replacement = make_rescheduled_occurrence(original, scheduled_date=date(2026, 1, 2))
+    assert original.status == "rescheduled"
+    assert replacement.rescheduled_from_occurrence_id == "old"
+    assert replacement.scheduled_date == date(2026, 1, 2)
+    assert replacement.status == "pending"
+
+
+def test_terminal_occurrence_cannot_be_rescheduled():
+    original = SimpleNamespace(
+        id="old", owner_id="owner", recurrence_rule_id="rule", node_id="node",
+        schedule_id=None, occurrence_key="2026-01-01", scheduled_date=date(2026, 1, 1),
+        scheduled_start_at=None, scheduled_end_at=None, deadline_at=None, status="completed",
+    )
+    with pytest.raises(ValueError, match="no longer"):
+        make_rescheduled_occurrence(original, scheduled_date=date(2026, 1, 2))
+
+
+def test_custom_rule_requires_weekdays_and_valid_timezone():
+    base = {
+        "nodeId": "12345678-1234-5678-1234-567812345678",
+        "frequency": "custom", "interval": 2, "timezone": "UTC",
+        "startDate": "2026-01-01",
+    }
+    with pytest.raises(ValidationError):
+        RecurrenceRuleCreate.model_validate(base)
+    with pytest.raises(ValidationError):
+        RecurrenceRuleCreate.model_validate({**base, "byWeekday": [7]})
+
+
+def test_occurrence_patch_rejects_naive_datetimes():
+    with pytest.raises(ValidationError):
+        OccurrencePatch.model_validate({"scheduledStartAt": "2026-01-01T09:00:00"})
