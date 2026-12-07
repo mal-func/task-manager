@@ -1,6 +1,7 @@
 """HTTP adapter for planning schedules and calendar read models."""
 from datetime import datetime, timedelta, timezone
-from uuid import uuid4\nfrom zoneinfo import ZoneInfo
+from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import and_, or_, select
