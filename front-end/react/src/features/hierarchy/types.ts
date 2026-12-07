@@ -27,6 +27,7 @@ export interface EngagementRecord {
   notes?: string | null;
   nextStep?: string | null;
   contextBefore?: string | null;
+  timerState?: "active" | "paused" | "break" | "completed";
 }
 export interface HierarchyGraph {
   nodes: HierarchyNode[];
