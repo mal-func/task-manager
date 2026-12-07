@@ -8,6 +8,7 @@ TRANSITIONS = {
     "resume": {"paused"},
     "set-mode": ACTIVE_MODES,
     "complete": ACTIVE_MODES | {"paused"},
+    "stop": ACTIVE_MODES | {"paused"},
 }
 
 def utc(value: datetime) -> datetime:
@@ -31,7 +32,7 @@ def validate_transition(current: str, action: str, target_mode: str | None = Non
         if target_mode == current:
             raise ValueError("Session is already in that mode.")
         return target_mode
-    return {"pause": "paused", "complete": "completed"}[action]
+    return {"pause": "paused", "complete": "completed", "stop": "completed"}[action]
 
 def merge_intervals(intervals: Iterable[tuple[datetime, datetime]]) -> list[tuple[datetime, datetime]]:
     ordered = sorted((utc(a), utc(b)) for a, b in intervals if utc(b) > utc(a))
