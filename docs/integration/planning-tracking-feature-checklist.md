@@ -21,7 +21,7 @@ Legend:
 | Tab suspension and reconnection | UI recovery hooks implemented; browser verification pending | Refetch on focus/reconnect plus 30-second reconciliation; must re-anchor from a fresh serverNow |
 | Historical correction | UI implemented; backend contract required | Corrected `segments[]` plus required audit `reason`; test historical completed and paused sessions |
 | Focus / Background / gross / unique metrics | UI implemented; backend contract required | `GET /tracking/metrics`; do not derive gross/unique by summing concurrent sessions |
-| Schedule creation and editing | UI implemented | Schedule form supports create/update and remove |
+| Schedule creation and editing | UI implemented | Schedule form supports create/update/remove, timed blocks and date-only periods |
 | Supported hierarchy node selection | Host-provided input | `nodeOptions` must contain selectable supported node IDs/titles; not a mock in this feature |
 | Recurrence configuration and rule pause/resume/edit | UI implemented | Recurrence rule API |
 | Individual occurrence status controls | UI implemented | Valid update statuses: `in_progress`, `completed`, `skipped`, `dismissed` |
@@ -160,7 +160,7 @@ Only these explicit fixtures are shipped by this feature:
 - `front-end/react/src/features/tracking/testing/mockData.ts`: mock tracking state, schedules, recurrence rules, reminders, actual timeline and planned timeline.
 - `front-end/react/src/features/tracking/testing/index.ts`: test/development re-exports of those fixtures.
 
-The production workspace does not import this fixture adapter. Production components call the live `trackingApi`, `planningApi`, `recurrenceApi`, `remindersApi`, and `timelineApi` wrappers. No fake production persistence, localStorage timer, or client-generated historical data is used. The test fixtures are intentionally retained and must not be presented as live backend data.
+The production workspace does not import this fixture adapter. Production components call the live `trackingApi`, `planningApi`, `recurrenceApi`, `remindersApi`, and `timelineApi` wrappers. No fake production persistence, localStorage timer, or client-generated historical data is used. The test fixtures are intentionally retained and must not be presented as live backend data. Unit tests also use Vitest mocks and callback spies; those are test doubles only and are not production adapters.
 
 ## Timer recovery acceptance tests still required in a browser
 
