@@ -53,6 +53,7 @@ class RecurrenceRuleCreate(APIModel):
 
 
 class RecurrenceRulePatch(APIModel):
+    frequency: Literal["daily", "weekly", "monthly", "custom"] | None = None
     interval: int | None = Field(default=None, ge=1, le=365)
     by_weekday: list[int] | None = None
     local_time: time | None = None
