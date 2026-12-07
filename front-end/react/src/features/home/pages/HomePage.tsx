@@ -8,6 +8,7 @@ function durationLabel(seconds: number): string {
 }
 
 function elapsedSeconds(session: EngagementRecord, now: number): number {
+  if (typeof session.grossTrackedSeconds === "number") return Math.max(0, session.grossTrackedSeconds);
   if (typeof session.accumulatedSeconds === "number") {
     const stateStart = session.currentStateSince ?? session.stateStartedAt ?? session.startedAt;
     const isRunning = session.timerState === "active" || session.status === "focus" || session.status === "background";
@@ -16,7 +17,7 @@ function elapsedSeconds(session: EngagementRecord, now: number): number {
       : 0;
     return Math.max(0, session.accumulatedSeconds) + currentActiveSeconds;
   }
-  if (session.timerState === "paused" || session.timerState === "break" || session.status === "paused") return 0;
+  if (session.status !== undefined || session.timerState === "paused" || session.timerState === "break") return 0;
   const end = session.endedAt ? Date.parse(session.endedAt) : now;
   return Math.max(0, (end - Date.parse(session.startedAt)) / 1000);
 }
