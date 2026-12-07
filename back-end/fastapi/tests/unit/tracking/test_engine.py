@@ -20,7 +20,7 @@ def test_multiple_focus_sessions_are_counted_gross_but_union_once():
 def test_unassigned_is_uncovered_elapsed_not_a_timer():
     values = [segment("focus", 10, 20), segment("background", 30, 50)]
     metrics = duration_metrics(values, T0, T0 + timedelta(hours=1), T0)
-    assert metrics["unassignedSeconds"] == 2400
+    assert metrics["unassignedSeconds"] == 1800
     assert metrics["uniqueElapsedSeconds"] == 1800
 
 def test_paused_and_completed_do_not_contribute_segments():
@@ -83,5 +83,5 @@ def test_historical_correction_segments_normalize_to_utc():
         started_at=datetime.fromisoformat("2026-12-07T15:00:00+05:30"),
         ended_at=datetime.fromisoformat("2026-12-07T16:00:00+05:30"),
     )
-    assert segment_value.started_at == T0
-    assert segment_value.ended_at == T0 + timedelta(hours=1)
+    assert segment_value.started_at == T0 + timedelta(minutes=30)
+    assert segment_value.ended_at == T0 + timedelta(minutes=90)
