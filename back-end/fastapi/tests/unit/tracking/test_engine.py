@@ -98,9 +98,28 @@ def test_historical_correction_segments_normalize_to_utc():
     ("completed", "resume", "focus"),
     ("completed", "set-mode", "background"),
     ("completed", "complete", None),
+    ("completed", "stop", None),
     ("unknown", "pause", None),
     ("focus", "unknown", None),
 ])
 def test_invalid_transitions_are_rejected(status, action, mode):
     with pytest.raises(ValueError):
         validate_transition(status, action, mode)
+
+
+
+def test_tracking_request_schemas_accept_shared_camel_case_contract():
+    from uuid import uuid4
+    from app.domains.tracking.schemas import FocusGroupMembers, SessionStart
+
+    node_id, group_id, session_id = str(uuid4()), str(uuid4()), str(uuid4())
+    payload = SessionStart.model_validate({
+        "nodeId": node_id,
+        "focusGroupId": group_id,
+        "persistentBackground": True,
+        "mode": "background",
+    })
+    assert payload.node_id == node_id
+    assert payload.focus_group_id == group_id
+    assert payload.persistent_background is True
+    assert FocusGroupMembers.model_validate({"sessionIds": [session_id]}).session_ids == [session_id]
