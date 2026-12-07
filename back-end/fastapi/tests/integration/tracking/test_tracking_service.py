@@ -67,8 +67,13 @@ async def test_historical_correction_is_append_only_and_replaces_derived_duratio
         await db.commit()
         session_id = await service.start_session(db, user, SessionStart(mode="focus"),
             origin, idempotency_key="start-1")
+        background_id = await service.start_session(
+            db, user, SessionStart(mode="background"), origin + timedelta(minutes=5)
+        )
         await service.transition(db, user, session_id, "complete",
             at=origin + timedelta(minutes=30))
+        await service.transition(db, user, background_id, "complete",
+            at=origin + timedelta(minutes=20))
         before = list((await db.scalars(select(TrackingSegment).where(
             TrackingSegment.session_id == session_id))).all())
         payload = SessionCorrection(reason="Timer was left running",
@@ -85,7 +90,14 @@ async def test_historical_correction_is_append_only_and_replaces_derived_duratio
         assert len(corrections) == 1
         assert any(event["event_type"] == "session_corrected" for event in recorded_domain_events)
         assert metrics["focusSeconds"] == 12 * 60
-        assert metrics["grossTrackedSeconds"] == 12 * 60
+        assert metrics["backgroundSeconds"] == 15 * 60
+        assert metrics["grossTrackedSeconds"] == 27 * 60
+        assert metrics["uniqueElapsedSeconds"] == 20 * 60
+        assert metrics["unassignedSeconds"] == 40 * 60
+        assert metrics["unassignedIntervals"] == [{
+            "start": (origin + timedelta(minutes=20)).isoformat(),
+            "end": (origin + timedelta(hours=1)).isoformat(),
+        }]
     await engine.dispose()
 
 
