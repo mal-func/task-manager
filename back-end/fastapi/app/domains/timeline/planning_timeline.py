@@ -123,12 +123,15 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
     ))
     occurrences = list(await db.scalars(occurrences_query))
     def occurrence_overlaps(item):
+        date_match = False
         if item.scheduled_date is not None and item.scheduled_start_at is None:
             rule = rule_map.get(item.recurrence_rule_id) if item.recurrence_rule_id else None
             zone = ZoneInfo(rule.timezone) if rule else timezone.utc
-            return left.astimezone(zone).date() <= item.scheduled_date <= (right - timedelta(microseconds=1)).astimezone(zone).date()
+            date_match = left.astimezone(zone).date() <= item.scheduled_date <= (right - timedelta(microseconds=1)).astimezone(zone).date()
         start, end, deadline = _utc(item.scheduled_start_at), _utc(item.scheduled_end_at), _utc(item.deadline_at)
-        return (start is not None and start < right and (end is None or end >= left)) or (deadline is not None and left <= deadline < right)
+        instant_match = start is not None and start < right and (end is None or end >= left)
+        deadline_match = deadline is not None and left <= deadline < right
+        return date_match or instant_match or deadline_match
     rule_ids = {item.recurrence_rule_id for item in occurrences if item.recurrence_rule_id}
     rules = list(await db.scalars(select(RecurrenceRule).where(
         RecurrenceRule.owner_id == owner_id, RecurrenceRule.id.in_(rule_ids or {""}))))
