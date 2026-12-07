@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -110,6 +111,8 @@ async def update_rule(
     if rule is None:
         raise HTTPException(404, detail=("NOT_FOUND", "Recurrence rule not found."))
     changes = payload.model_dump(exclude_unset=True)
+    if rule.status == "ended" and changes.get("status") in {"active", "paused"}:
+        raise HTTPException(409, detail=("RULE_ENDED", "An ended recurrence rule cannot be resumed."))
     candidate = {
         "node_id": rule.node_id, "frequency": rule.frequency, "interval": rule.interval,
         "by_weekday": rule.by_weekday, "local_time": time.fromisoformat(rule.local_time) if rule.local_time else None,
@@ -204,7 +207,13 @@ async def list_occurrences(
     for rule in rules:
         if rule.status == "active" and (rule.end_date is None or rule.end_date >= from_date):
             await materialize_occurrences(db, rule, from_date, to_date)
-    await db.flush()
+    try:
+        await db.flush()
+    except IntegrityError:
+        # Another request materialized the same rule/date key first; the unique
+        # constraint makes that race harmless, so reload the committed instances.
+        await db.rollback()
+        rules = list(await db.scalars(rules_query))
     rows_query = select(TaskOccurrence).where(
         TaskOccurrence.owner_id == user.id,
         ((TaskOccurrence.scheduled_date >= from_date) & (TaskOccurrence.scheduled_date <= to_date))
@@ -246,6 +255,7 @@ async def update_occurrence(
             replacement = make_rescheduled_occurrence(item, **changes)
         except ValueError as exc:
             raise HTTPException(409, detail=("OCCURRENCE_CLOSED", str(exc))) from None
+        item.updated_at = utc_now()
         db.add(replacement)
         await db.commit()
         await db.refresh(replacement)
