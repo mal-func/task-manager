@@ -1,4 +1,4 @@
-# Planning and tracking frontend integration contract
+> **Current implementation note (2026-12-07):** This file is the initial backend gap analysis captured before the latest UI/API adapter pass. For the current expected request/response contracts, implemented feature checklist, remaining backend prerequisites, fixture inventory, and browser acceptance tests, use [planning-tracking-feature-checklist.md](./planning-tracking-feature-checklist.md). Treat the mismatch descriptions below as historical discovery notes, not as a statement that the current frontend wrappers still send those original payloads.\n\n# Planning and tracking frontend integration contract
 
 Status: integration handoff for frontend PR #11
 Frontend branch: `feature/perosna-planning-tracking-ui`
