@@ -154,6 +154,15 @@ async def update_rule(
                 if not still_matches or occurrence.occurrence_key != occurrence_key_for(rule, day):
                     occurrence.status = "dismissed"
                     occurrence.updated_at = now
+                elif occurrence.scheduled_start_at is not None:
+                    occurrence_start = occurrence.scheduled_start_at
+                    if occurrence_start.tzinfo is None:
+                        occurrence_start = occurrence_start.replace(tzinfo=timezone.utc)
+                    occurrence.scheduled_end_at = (
+                        occurrence_start + timedelta(seconds=rule.duration_seconds)
+                        if rule.duration_seconds else None
+                    )
+                    occurrence.updated_at = now
     if "status" in changes:
         rule.status = changes["status"]
     rule.updated_at = now
