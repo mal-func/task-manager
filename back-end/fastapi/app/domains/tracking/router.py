@@ -22,7 +22,7 @@ async def state(
     inactivity_threshold_seconds: int = Query(default=3600, ge=60, le=604800),
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
 ):
-    return success(await service.get_tracking_state(db, user, inactivity_threshold_seconds=inactivity_threshold_seconds))
+    result = await service.get_tracking_state(db, user, inactivity_threshold_seconds=inactivity_threshold_seconds)\n    result["sessions"] = [item for item in result["sessions"] if item["status"] != "completed"]\n    return success(result)
 
 @router.get("/sessions")
 async def sessions(
@@ -148,3 +148,8 @@ async def review_session(session_id: str, user: User = Depends(get_current_user)
     except (LookupError, ValueError) as exc:
         _raise(exc)
     return success({"sessionId": session_id, "reviewed": True})
+
+@router.post("/sessions/{session_id}/stop")
+async def stop(session_id: str, user: User = Depends(get_current_user), _csrf: None = Depends(require_csrf),
+    db: AsyncSession = Depends(get_db), key: str | None = Header(default=None, alias="Idempotency-Key")):
+    return await _transition(session_id, "complete", None, user, db, key)
