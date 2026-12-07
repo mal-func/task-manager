@@ -190,7 +190,11 @@ async def start_session(db: AsyncSession, user: User, payload, at=None, idempote
                 session_id=session.id, joined_at=at,
             ))
         await _event(db, user.id, "session_started", session.id, at, session.id,
-            {"mode": payload.mode, "nodeId": payload.node_id}, idempotency_key)
+            {
+                "mode": payload.mode,
+                "nodeId": payload.node_id,
+                "focusGroupId": payload.focus_group_id,
+            }, idempotency_key)
         state.revision += 1
     return session.id
 
@@ -219,6 +223,7 @@ async def transition(db: AsyncSession, user: User, session_id: str, action: str,
         if next_status in ACTIVE_MODES:
             await _open_segment(db, user.id, session.id, next_status, at)
         previous = projection.status
+        previous_focus_group_id = projection.focus_group_id
         projection.status = next_status
         projection.current_state_since = at if next_status in ACTIVE_MODES else None
         projection.inactivity_reviewed_at = None
@@ -235,7 +240,11 @@ async def transition(db: AsyncSession, user: User, session_id: str, action: str,
                 membership.left_at = at
             projection.focus_group_id = None
         await _event(db, user.id, event_type, session.id, at, session.id,
-            {"from": previous, "to": next_status}, idempotency_key)
+            {
+                "from": previous,
+                "to": next_status,
+                "focusGroupId": previous_focus_group_id,
+            }, idempotency_key)
         state.revision += 1
     return session.id
 
@@ -372,6 +381,7 @@ async def correct_session(db: AsyncSession, user: User, session_id: str, payload
             entity_id=session.id, session_id=session.id,
         ):
             return session.id
+        previous_focus_group_id = projection.focus_group_id
         if projection.status in ACTIVE_MODES:
             await _close_segment(db, user.id, session.id, at, required=True)
             projection.status = "paused"
@@ -407,7 +417,11 @@ async def correct_session(db: AsyncSession, user: User, session_id: str, payload
         if projection.status == "completed":
             session.ended_at = ordered[-1].ended_at
         await _event(db, user.id, "session_corrected", session.id, at, session.id,
-            {"reason": payload.reason, "segments": len(ordered)}, idempotency_key)
+            {
+                "reason": payload.reason,
+                "segments": len(ordered),
+                "focusGroupId": previous_focus_group_id,
+            }, idempotency_key)
         state.revision += 1
 
 
