@@ -110,6 +110,8 @@ async def test_historical_correction_is_append_only_and_replaces_derived_duratio
         metrics = await service.get_metrics(db, user, origin, origin + timedelta(hours=1))
         assert len(before) == len(after) == 1
         assert len(corrections) == 2
+        projection = await db.get(TrackingSessionState, session_id)
+        assert projection.revision == 3
         assert sum(event.event_type == "session_corrected" for event in recorded_domain_events) == 2
         assert metrics["focusSeconds"] == 8 * 60
         assert metrics["backgroundSeconds"] == 15 * 60
@@ -227,6 +229,10 @@ async def test_focus_group_membership_add_remove_close_and_event_audit(recorded_
         ).order_by(FocusGroupMembership.joined_at))).all())
         assert removed[0].left_at == origin + timedelta(minutes=1)
 
+        with pytest.raises(ValueError, match="overlap the previous membership"):
+            await service.change_group_membership(
+                db, user, group_id, [session_id], True, origin + timedelta(seconds=30)
+            )
         await service.change_group_membership(
             db, user, group_id, [session_id], True, origin + timedelta(minutes=2),
             idempotency_key="member-readd-once",
