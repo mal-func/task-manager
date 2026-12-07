@@ -128,6 +128,12 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests(recorded_dom
                 .where(TrackingSessionState.owner_id == user_id)
             )
             state = await db.get(UserTrackingState, user_id)
+            paused_projection = await db.get(TrackingSessionState, duplicate_ids[0])
+            paused_segments = list((await db.scalars(
+                select(TrackingSegment).where(
+                    TrackingSegment.session_id == duplicate_ids[0]
+                )
+            )).all())
 
         assert len(set(session_ids)) == 4
         assert state_count == 1
@@ -135,12 +141,8 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests(recorded_dom
         assert projection_count == 5
         assert state is not None
         assert state.revision == 6
-        paused_projection = await db.get(TrackingSessionState, duplicate_ids[0])
         assert paused_projection is not None
         assert paused_projection.status == "paused"
-        paused_segments = list((await db.scalars(
-            select(TrackingSegment).where(TrackingSegment.session_id == duplicate_ids[0])
-        )).all())
         assert len(paused_segments) == 1
         assert paused_segments[0].ended_at is not None
         assert sum(event.event_type == "session_started" for event in recorded_domain_events) == 5
