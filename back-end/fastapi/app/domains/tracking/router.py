@@ -154,3 +154,13 @@ async def review_session(session_id: str, user: User = Depends(get_current_user)
 async def stop(session_id: str, user: User = Depends(get_current_user), _csrf: None = Depends(require_csrf),
     db: AsyncSession = Depends(get_db), key: str | None = Header(default=None, alias="Idempotency-Key")):
     return await _transition(session_id, "complete", None, user, db, key)
+
+@router.get("/focus-groups/current")
+async def current_group(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    from .models import FocusGroup, UserTrackingState
+    state = await db.get(UserTrackingState, user.id)
+    group = await db.get(FocusGroup, state.current_focus_group_id) if state and state.current_focus_group_id else None
+    if group is None or group.ended_at is not None:
+        return success({"focusGroup": None})
+    return success({"focusGroup": {"id": group.id, "title": group.title,
+        "startedAt": group.started_at.isoformat()}})
