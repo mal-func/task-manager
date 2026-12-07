@@ -85,3 +85,22 @@ def test_historical_correction_segments_normalize_to_utc():
     )
     assert segment_value.started_at == T0 + timedelta(minutes=30)
     assert segment_value.ended_at == T0 + timedelta(minutes=90)
+
+
+
+@pytest.mark.parametrize(("status", "action", "mode"), [
+    ("focus", "resume", "focus"),
+    ("focus", "set-mode", "focus"),
+    ("background", "set-mode", "background"),
+    ("paused", "pause", None),
+    ("paused", "set-mode", "background"),
+    ("completed", "pause", None),
+    ("completed", "resume", "focus"),
+    ("completed", "set-mode", "background"),
+    ("completed", "complete", None),
+    ("unknown", "pause", None),
+    ("focus", "unknown", None),
+])
+def test_invalid_transitions_are_rejected(status, action, mode):
+    with pytest.raises(ValueError):
+        validate_transition(status, action, mode)
