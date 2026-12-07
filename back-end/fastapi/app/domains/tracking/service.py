@@ -89,24 +89,38 @@ async def _owned_session(db, user_id: str, session_id: str):
     return pair[0], pair[1]
 
 
-async def _close_segment(db, owner_id, session_id, at):
+async def _close_segment(db, owner_id, session_id, at, *, required=False):
     latest = await db.scalar(select(TrackingSegment).where(
         TrackingSegment.owner_id == owner_id, TrackingSegment.session_id == session_id
     ).order_by(TrackingSegment.started_at.desc()).limit(1))
     if latest and latest.ended_at and utc(at) < utc(latest.ended_at):
         raise ValueError("Transition timestamp would overlap this session history.")
-    segment = await db.scalar(select(TrackingSegment).where(
+    open_segments = list((await db.scalars(select(TrackingSegment).where(
         TrackingSegment.owner_id == owner_id,
         TrackingSegment.session_id == session_id,
         TrackingSegment.ended_at.is_(None),
-    ).with_for_update())
-    if segment:
+    ).with_for_update())).all())
+    if len(open_segments) > 1:
+        raise ValueError("Session history contains more than one open segment.")
+    if required and not open_segments:
+        raise ValueError("An active session must have exactly one open segment.")
+    if not required and open_segments:
+        raise ValueError("A paused session cannot have an open segment.")
+    if open_segments:
+        segment = open_segments[0]
         if utc(at) < utc(segment.started_at):
             raise ValueError("Transition timestamp precedes the open segment.")
         segment.ended_at = at
 
 
 async def _open_segment(db, owner_id, session_id, mode, at):
+    existing = await db.scalar(select(TrackingSegment.id).where(
+        TrackingSegment.owner_id == owner_id,
+        TrackingSegment.session_id == session_id,
+        TrackingSegment.ended_at.is_(None),
+    ).with_for_update())
+    if existing:
+        raise ValueError("A session cannot have more than one open segment.")
     db.add(TrackingSegment(id=str(uuid4()), owner_id=owner_id,
         session_id=session_id, mode=mode, started_at=at))
 
@@ -172,12 +186,13 @@ async def transition(db: AsyncSession, user: User, session_id: str, action: str,
         if prior:
             return session.id
         next_status = validate_transition(projection.status, action, mode)
-        await _close_segment(db, user.id, session.id, at)
+        await _close_segment(db, user.id, session.id, at, required=projection.status in ACTIVE_MODES)
         if next_status in ACTIVE_MODES:
             await _open_segment(db, user.id, session.id, next_status, at)
         previous = projection.status
         projection.status = next_status
         projection.current_state_since = at if next_status in ACTIVE_MODES else None
+        projection.inactivity_reviewed_at = None
         projection.revision += 1
         if next_status == "completed":
             session.ended_at = at
