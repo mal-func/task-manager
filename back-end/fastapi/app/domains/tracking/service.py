@@ -268,6 +268,11 @@ async def change_group_membership(
     event_type = "focus_group_members_added" if add else "focus_group_members_removed"
     async with _transaction(db):
         state = await _lock_user(db, user.id, at)
+        prior = await _existing_event(db, user.id, idempotency_key)
+        if _is_replay(
+            prior, event_type=event_type, entity_type="focus_group", entity_id=group_id
+        ):
+            return
         group = await db.scalar(select(FocusGroup).where(
             FocusGroup.id == group_id, FocusGroup.owner_id == user.id,
             FocusGroup.ended_at.is_(None)).with_for_update())
@@ -275,11 +280,6 @@ async def change_group_membership(
             raise LookupError("Focus group not found.")
         if add and at < utc(group.started_at):
             raise ValueError("Membership cannot begin before the focus group starts.")
-        prior = await _existing_event(db, user.id, idempotency_key)
-        if _is_replay(
-            prior, event_type=event_type, entity_type="focus_group", entity_id=group_id
-        ):
-            return
         changed_ids = []
         for session_id in dict.fromkeys(session_ids):
             session, projection = await _owned_session(db, user.id, session_id)
@@ -320,10 +320,18 @@ async def change_group_membership(
             state.revision += 1
 
 
-async def close_focus_group(db: AsyncSession, user: User, group_id: str, at=None):
+async def close_focus_group(
+    db: AsyncSession, user: User, group_id: str, at=None, idempotency_key=None
+):
     at = utc(at or now_utc())
     async with _transaction(db):
         state = await _lock_user(db, user.id, at)
+        prior = await _existing_event(db, user.id, idempotency_key)
+        if _is_replay(
+            prior, event_type="focus_group_closed", entity_type="focus_group",
+            entity_id=group_id,
+        ):
+            return
         group = await db.scalar(select(FocusGroup).where(
             FocusGroup.id == group_id, FocusGroup.owner_id == user.id,
             FocusGroup.ended_at.is_(None)).with_for_update())
@@ -345,7 +353,10 @@ async def close_focus_group(db: AsyncSession, user: User, group_id: str, at=None
         group.ended_at = at
         if state.current_focus_group_id == group_id:
             state.current_focus_group_id = None
-        await _event(db, user.id, "focus_group_closed", group.id, at)
+        await _event(
+            db, user.id, "focus_group_closed", group.id, at,
+            idempotency_key=idempotency_key,
+        )
         state.revision += 1
 
 
@@ -478,16 +489,27 @@ async def get_metrics(db: AsyncSession, user: User, start: datetime, end: dateti
     ]
     return result
 
-async def acknowledge_inactivity_review(db: AsyncSession, user: User, session_id: str, at=None):
+async def acknowledge_inactivity_review(
+    db: AsyncSession, user: User, session_id: str, at=None, idempotency_key=None
+):
     at = utc(at or now_utc())
     async with _transaction(db):
         state = await _lock_user(db, user.id, at)
         _, projection = await _owned_session(db, user.id, session_id)
+        prior = await _existing_event(db, user.id, idempotency_key)
+        if _is_replay(
+            prior, event_type="session_inactivity_reviewed", entity_type="session",
+            entity_id=session_id, session_id=session_id,
+        ):
+            return
         if projection.status not in ACTIVE_MODES:
             raise ValueError("Only running sessions can be reviewed.")
         if projection.current_state_since and at < utc(projection.current_state_since):
             raise ValueError("Review timestamp cannot precede the current session state.")
         projection.inactivity_reviewed_at = at
         projection.revision += 1
-        await _event(db, user.id, "session_inactivity_reviewed", session_id, at, session_id)
+        await _event(
+            db, user.id, "session_inactivity_reviewed", session_id, at, session_id,
+            idempotency_key=idempotency_key,
+        )
         state.revision += 1
