@@ -1,0 +1,91 @@
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.database import Base
+from app.models import User
+from app.domains.tracking.schemas import SessionStart, ResumeSession, HistoricalSegment, SessionCorrection
+from app.domains.tracking import service
+from app.domains.tracking.models import TrackingCorrection, TrackingEvent, TrackingSegment, TrackingSessionState
+
+@pytest.mark.asyncio
+async def test_concurrent_sessions_transitions_groups_and_metrics():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = str(uuid4())
+    origin = datetime(2026, 12, 7, 9, tzinfo=timezone.utc)
+    async with factory() as db:
+        user = User(id=user_id, email=f"{user_id}@example.test", name="Tracking",
+            password_hash="unused")
+        db.add(user)
+        await db.commit()
+        group_id = await service.create_focus_group(db, user, "Concurrent work", origin)
+        first = await service.start_session(db, user, SessionStart(mode="focus",
+            focus_group_id=group_id, title="Coding"), origin + timedelta(minutes=1))
+        second = await service.start_session(db, user, SessionStart(mode="focus",
+            focus_group_id=group_id, title="Reading"), origin + timedelta(minutes=1))
+        background = await service.start_session(db, user, SessionStart(mode="background",
+            title="Music", persistent_background=True), origin + timedelta(minutes=1))
+        assert len((await db.scalars(select(TrackingSessionState).where(
+            TrackingSessionState.owner_id == user_id,
+            TrackingSessionState.status == "focus"))).all()) == 2
+        await service.transition(db, user, first, "pause", at=origin + timedelta(minutes=11))
+        await service.transition(db, user, second, "set-mode", "background",
+            at=origin + timedelta(minutes=21))
+        await service.transition(db, user, first, "resume", "focus",
+            at=origin + timedelta(minutes=31))
+        await service.transition(db, user, background, "complete",
+            at=origin + timedelta(minutes=41))
+        metrics = await service.get_metrics(db, user, origin, origin + timedelta(minutes=41))
+        assert metrics["focusSeconds"] == 20 * 60
+        assert metrics["backgroundSeconds"] == 50 * 60
+        assert metrics["grossTrackedSeconds"] == 70 * 60
+        assert metrics["uniqueElapsedSeconds"] == 40 * 60
+        state = await service.get_tracking_state(db, user, origin + timedelta(minutes=42))
+        assert {item["status"] for item in state["sessions"]} == {"focus", "background", "completed"}
+        assert state["currentFocusGroup"]["id"] == group_id
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_historical_correction_is_append_only_and_replaces_derived_duration():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = str(uuid4())
+    origin = datetime(2026, 12, 7, 9, tzinfo=timezone.utc)
+    async with factory() as db:
+        user = User(id=user_id, email=f"{user_id}@example.test", name="Correction",
+            password_hash="unused")
+        db.add(user)
+        await db.commit()
+        session_id = await service.start_session(db, user, SessionStart(mode="focus"),
+            origin, idempotency_key="start-1")
+        await service.transition(db, user, session_id, "complete",
+            at=origin + timedelta(minutes=30))
+        before = list((await db.scalars(select(TrackingSegment).where(
+            TrackingSegment.session_id == session_id))).all())
+        payload = SessionCorrection(reason="Timer was left running",
+            segments=[HistoricalSegment(mode="focus", started_at=origin,
+                ended_at=origin + timedelta(minutes=12))])
+        await service.correct_session(db, user, session_id, payload,
+            origin + timedelta(hours=1))
+        after = list((await db.scalars(select(TrackingSegment).where(
+            TrackingSegment.session_id == session_id))).all())
+        corrections = list((await db.scalars(select(TrackingCorrection).where(
+            TrackingCorrection.session_id == session_id))).all())
+        events = list((await db.scalars(select(TrackingEvent).where(
+            TrackingEvent.session_id == session_id))).all())
+        metrics = await service.get_metrics(db, user, origin, origin + timedelta(hours=1))
+        assert len(before) == len(after) == 1
+        assert len(corrections) == 1
+        assert any(event.event_type == "session_corrected" for event in events)
+        assert metrics["focusSeconds"] == 12 * 60
+        assert metrics["grossTrackedSeconds"] == 12 * 60
+    await engine.dispose()
