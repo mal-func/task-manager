@@ -52,7 +52,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.dependencies import get_current_user, require_csrf
 from app.domains.planning.models import PlanningSchedule
-from app.domains.planning.schemas import ScheduleCreate, SchedulePatch\nfrom app.domains.planning.service import get_schedulable_node, merged_schedule_payload
+from app.domains.planning.schemas import ScheduleCreate, SchedulePatch
+from app.domains.planning.service import get_schedulable_node, merged_schedule_payload
 from app.models import MemoryNode, User
 from app.responses import success
 
@@ -126,7 +127,12 @@ async def create_schedule(
     _csrf: None = Depends(require_csrf),
     db: AsyncSession = Depends(get_db),
 ):
-    try:\n        await get_schedulable_node(db, user.id, payload.node_id)\n    except LookupError as exc:\n        raise HTTPException(404, detail=("NOT_FOUND", str(exc))) from None\n    except ValueError as exc:\n        raise HTTPException(400, detail=("INVALID_SCHEDULE_TARGET", str(exc))) from None
+    try:
+        await get_schedulable_node(db, user.id, payload.node_id)
+    except LookupError as exc:
+        raise HTTPException(404, detail=("NOT_FOUND", str(exc))) from None
+    except ValueError as exc:
+        raise HTTPException(400, detail=("INVALID_SCHEDULE_TARGET", str(exc))) from None
     now = utc_now()
     values = payload.model_dump()
     item = PlanningSchedule(
