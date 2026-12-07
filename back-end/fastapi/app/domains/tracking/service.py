@@ -34,7 +34,7 @@ async def _lock_user(db: AsyncSession, user_id: str, now: datetime) -> UserTrack
     await db.scalar(select(User.id).where(User.id == user_id).with_for_update())
     state = await db.get(UserTrackingState, user_id)
     if state is None:
-        state = UserTrackingState(user_id=user_id, tracking_started_at=now, revision=0)
+        state = UserTrackingState(user_id=user_id, tracking_started_at=None, revision=0)
         db.add(state)
         await db.flush()
     return state
@@ -95,6 +95,8 @@ async def start_session(db: AsyncSession, user: User, payload, at=None, idempote
     at = utc(at or now_utc())
     async with _transaction(db):
         state = await _lock_user(db, user.id, at)
+        if state.tracking_started_at is None:
+            state.tracking_started_at = at
         if idempotency_key:
             prior = await db.scalar(select(TrackingEvent).where(
                 TrackingEvent.owner_id == user.id,
@@ -111,6 +113,8 @@ async def start_session(db: AsyncSession, user: User, payload, at=None, idempote
         else:
             title = payload.title or "Unclassified activity"
         if payload.focus_group_id:
+            if payload.mode != "focus":
+                raise ValueError("Only Focus sessions can start in a focus group.")
             group = await db.scalar(select(FocusGroup).where(
                 FocusGroup.id == payload.focus_group_id, FocusGroup.owner_id == user.id,
                 FocusGroup.ended_at.is_(None)))
