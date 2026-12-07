@@ -28,12 +28,12 @@ function NetworkView({ nodes, graph, onOpen }: { nodes: HierarchyNode[]; graph: 
   const links = graph.relationships.filter((edge) => !["part of", "contains"].includes(edge.type) && byId.has(edge.sourceId) && byId.has(edge.targetId));
   return <div className="overflow-hidden rounded-xl border border-[#e8ece5] bg-white">
     <div className="flex items-center justify-between border-b border-[#eef1eb] px-4 py-3"><span className="text-xs text-[#899187]">Connection view · {nodes.length} nodes</span><div className="flex gap-1"><button aria-label="Zoom out" onClick={() => setZoom((value) => Math.max(.65, value - .15))} className="rounded-md border border-[#e8ece5] p-2 text-[#6f7c6d]"><ZoomOut size={14}/></button><button aria-label="Zoom in" onClick={() => setZoom((value) => Math.min(1.6, value + .15))} className="rounded-md border border-[#e8ece5] p-2 text-[#6f7c6d]"><ZoomIn size={14}/></button><button onClick={() => setZoom(1)} className="rounded-md border border-[#e8ece5] px-2 text-[10px] text-[#6f7c6d]">Fit</button></div></div>
-    {nodes.length ? <div className="max-h-[620px] overflow-auto p-3"><div style={{ width, height, transform: `scale(${zoom})`, transformOrigin: "top left" }} className="relative">
+    {nodes.length ? <div className="max-h-[620px] overflow-auto p-3"><div style={{ width: width * zoom, height: height * zoom }} className="relative"><div style={{ width, height, transform: `scale(${zoom})`, transformOrigin: "top left" }} className="absolute left-0 top-0">
       <svg aria-hidden="true" width={width} height={height} className="absolute inset-0">{links.map((edge) => { const a = byId.get(edge.sourceId)!; const b = byId.get(edge.targetId)!; return <line key={edge.id} x1={a.x + 82} y1={a.y + 40} x2={b.x + 82} y2={b.y + 40} stroke="#d8e1d5" strokeWidth="2"/>; })}</svg>
       {positions.map(({ node, x, y }) => <button key={node.id} onClick={() => onOpen(node)} style={{ left: x, top: y }} className="absolute flex h-[82px] w-[164px] flex-col justify-center rounded-xl border border-[#dfe7dc] bg-[#fbfcfa] px-3 text-left shadow-sm hover:border-[#a9bba6] hover:shadow-md">
         <span className="text-[9px] font-bold uppercase tracking-wider text-[#899b85]">{node.type.replace("_", " ")}</span><strong className="mt-1 line-clamp-2 text-xs text-[#354137]">{node.title}</strong><span className="mt-1 text-[9px] text-[#98a094]">{graph.relationships.filter((edge) => edge.sourceId === node.id || edge.targetId === node.id).length} connections</span>
       </button>)}
-    </div></div> : <p className="p-8 text-center text-sm text-[#92998f]">No connected items at this level yet.</p>}
+    </div></div></div> : <p className="p-8 text-center text-sm text-[#92998f]">No connected items at this level yet.</p>}
   </div>;
 }
 
