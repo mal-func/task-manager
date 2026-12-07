@@ -1,6 +1,6 @@
 """Recurrence rule and materialized occurrence API."""
 from datetime import date, datetime, time, timedelta, timezone
-from uuid import uuid4
+from uuid import uuid4\nfrom zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -10,7 +10,7 @@ from app.database import get_db
 from app.dependencies import get_current_user, require_csrf
 from app.domains.recurrence.models import RecurrenceRule, TaskOccurrence
 from app.domains.recurrence.schemas import OccurrencePatch, RecurrenceRuleCreate, RecurrenceRulePatch
-from app.domains.recurrence.service import make_rescheduled_occurrence, mark_overdue, materialize_occurrences, transition_occurrence_status
+from app.domains.recurrence.service import make_rescheduled_occurrence, mark_overdue, materialize_occurrences, occurrence_dates, occurrence_key_for, transition_occurrence_status
 from app.models import MemoryNode, User
 from app.responses import success
 
@@ -121,23 +121,35 @@ async def update_rule(
         validated = RecurrenceRuleCreate.model_validate(candidate)
     except Exception as exc:
         raise HTTPException(400, detail=("VALIDATION_ERROR", str(exc))) from None
-    # Rule edits affect only future unstarted occurrences. Completed and past records are immutable.
+    # Preserve completed and user-rescheduled history. Reconcile only future generated instances.
     now = utc_now()
-    future = await db.scalars(select(TaskOccurrence).where(
-        TaskOccurrence.owner_id == user.id,
-        TaskOccurrence.recurrence_rule_id == rule.id,
-        TaskOccurrence.status.in_(["pending", "overdue"]),
-    ))
-    for occurrence in future:
-        scheduled = occurrence.scheduled_start_at
-        if scheduled is None and occurrence.scheduled_date:
-            scheduled = datetime.combine(occurrence.scheduled_date + timedelta(days=1), time.min, tzinfo=timezone.utc)
-        if scheduled is None or scheduled > now:
-            occurrence.status = "dismissed"
     for key, value in validated.model_dump().items():
         if key == "local_time":
             value = value.isoformat(timespec="minutes") if value else None
         setattr(rule, key, value)
+    if set(changes).difference({"status"}):
+        future = await db.scalars(select(TaskOccurrence).where(
+            TaskOccurrence.owner_id == user.id,
+            TaskOccurrence.recurrence_rule_id == rule.id,
+            TaskOccurrence.status.in_(["pending", "overdue"]),
+            TaskOccurrence.rescheduled_from_occurrence_id.is_(None),
+        ))
+        for occurrence in future:
+            day = occurrence.scheduled_date
+            if day is None:
+                continue
+            if occurrence.scheduled_start_at is not None:
+                scheduled = occurrence.scheduled_start_at
+                if scheduled.tzinfo is None:
+                    scheduled = scheduled.replace(tzinfo=timezone.utc)
+                is_future = scheduled > now
+            else:
+                is_future = day >= now.astimezone(ZoneInfo(rule.timezone)).date()
+            if is_future:
+                still_matches = next(iter(occurrence_dates(rule, day, day)), None) is not None
+                if not still_matches or occurrence.occurrence_key != occurrence_key_for(rule, day):
+                    occurrence.status = "dismissed"
+                    occurrence.updated_at = now
     if "status" in changes:
         rule.status = changes["status"]
     rule.updated_at = now
