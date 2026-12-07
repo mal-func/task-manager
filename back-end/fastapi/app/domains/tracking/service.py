@@ -480,6 +480,9 @@ async def get_metrics(db: AsyncSession, user: User, start: datetime, end: dateti
     start, end = utc(start), utc(end)
     if end <= start:
         raise ValueError("The end of the metrics range must follow its start.")
+    # One server-side as-of boundary prevents open segments accruing future time.
+    as_of = now_utc()
+    effective_end = min(end, as_of)
     # Only node-assigned sessions contribute to assigned tracking duration. Sessions
     # with node_id=None remain visible as sessions, but their time is represented by
     # the derived unassigned complement, matching the actual-timeline read model.
@@ -491,7 +494,7 @@ async def get_metrics(db: AsyncSession, user: User, start: datetime, end: dateti
         .where(
             TrackingSegment.owner_id == user.id,
             TrackingSegment.session_id.in_(assigned_session_ids),
-            TrackingSegment.started_at < end,
+            TrackingSegment.started_at < effective_end,
             (TrackingSegment.ended_at.is_(None)) | (TrackingSegment.ended_at > start),
         )
     )).all())
@@ -511,11 +514,12 @@ async def get_metrics(db: AsyncSession, user: User, start: datetime, end: dateti
                     ended_at=datetime.fromisoformat(item["endedAt"])))
     state = await db.get(UserTrackingState, user.id)
     boundary = state.tracking_started_at if state else None
-    result = duration_metrics(segments, start, end, boundary)
+    result = duration_metrics(segments, start, effective_end, boundary)
     result["unassignedIntervals"] = [
         {"start": left.isoformat(), "end": right.isoformat()}
-        for left, right in unassigned_intervals(segments, start, end, boundary)
+        for left, right in unassigned_intervals(segments, start, effective_end, boundary)
     ]
+    result["asOf"] = as_of.isoformat()
     return result
 
 async def acknowledge_inactivity_review(
