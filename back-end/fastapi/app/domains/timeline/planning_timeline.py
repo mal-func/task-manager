@@ -123,7 +123,7 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
     ))
     occurrences = list(await db.scalars(occurrences_query))
     def occurrence_overlaps(item):
-        if item.scheduled_date is not None:
+        if item.scheduled_date is not None and item.scheduled_start_at is None:
             rule = rule_map.get(item.recurrence_rule_id) if item.recurrence_rule_id else None
             zone = ZoneInfo(rule.timezone) if rule else timezone.utc
             return left.astimezone(zone).date() <= item.scheduled_date <= (right - timedelta(microseconds=1)).astimezone(zone).date()
