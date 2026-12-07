@@ -516,7 +516,8 @@ async def get_metrics(db: AsyncSession, user: User, start: datetime, end: dateti
     return result
 
 async def acknowledge_inactivity_review(
-    db: AsyncSession, user: User, session_id: str, at=None, idempotency_key=None
+    db: AsyncSession, user: User, session_id: str, at=None, idempotency_key=None,
+    inactivity_threshold_seconds=3600,
 ):
     at = utc(at or now_utc())
     async with _transaction(db):
@@ -530,8 +531,15 @@ async def acknowledge_inactivity_review(
             return
         if projection.status not in ACTIVE_MODES:
             raise ValueError("Only running sessions can be reviewed.")
-        if projection.current_state_since and at < utc(projection.current_state_since):
+        if projection.persistent_background and projection.status == "background":
+            raise ValueError("Persistent Background sessions are exempt from inactivity review.")
+        if projection.current_state_since is None:
+            raise ValueError("The running session has no current-state timestamp.")
+        if at < utc(projection.current_state_since):
             raise ValueError("Review timestamp cannot precede the current session state.")
+        elapsed = int((at - utc(projection.current_state_since)).total_seconds())
+        if elapsed < inactivity_threshold_seconds:
+            raise ValueError("Session has not reached the inactivity review threshold.")
         projection.inactivity_reviewed_at = at
         projection.revision += 1
         await _event(
