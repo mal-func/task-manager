@@ -257,9 +257,12 @@ async def create_focus_group(db: AsyncSession, user: User, title=None, at=None, 
     return group.id
 
 
-async def change_group_membership(db: AsyncSession, user: User, group_id: str,
-                                  session_ids: list[str], add: bool, at=None):
+async def change_group_membership(
+    db: AsyncSession, user: User, group_id: str, session_ids: list[str],
+    add: bool, at=None, idempotency_key=None,
+):
     at = utc(at or now_utc())
+    event_type = "focus_group_members_added" if add else "focus_group_members_removed"
     async with _transaction(db):
         state = await _lock_user(db, user.id, at)
         group = await db.scalar(select(FocusGroup).where(
@@ -267,12 +270,18 @@ async def change_group_membership(db: AsyncSession, user: User, group_id: str,
             FocusGroup.ended_at.is_(None)).with_for_update())
         if group is None:
             raise LookupError("Focus group not found.")
-        for session_id in session_ids:
+        prior = await _existing_event(db, user.id, idempotency_key)
+        if _is_replay(
+            prior, event_type=event_type, entity_type="focus_group", entity_id=group_id
+        ):
+            return
+        changed_ids = []
+        for session_id in dict.fromkeys(session_ids):
             _, projection = await _owned_session(db, user.id, session_id)
             existing = await db.scalar(select(FocusGroupMembership).where(
                 FocusGroupMembership.owner_id == user.id,
                 FocusGroupMembership.session_id == session_id,
-                FocusGroupMembership.left_at.is_(None)))
+                FocusGroupMembership.left_at.is_(None)).with_for_update())
             if add:
                 if projection.status != "focus":
                     raise ValueError("Only Focus sessions can join a focus group.")
@@ -281,13 +290,25 @@ async def change_group_membership(db: AsyncSession, user: User, group_id: str,
                 if not existing:
                     db.add(FocusGroupMembership(id=str(uuid4()), owner_id=user.id,
                         focus_group_id=group_id, session_id=session_id, joined_at=at))
-                projection.focus_group_id = group_id
+                    changed_ids.append(session_id)
+                if projection.focus_group_id != group_id:
+                    projection.focus_group_id = group_id
+                    if session_id not in changed_ids:
+                        changed_ids.append(session_id)
             else:
                 if existing and existing.focus_group_id == group_id:
                     existing.left_at = at
+                    changed_ids.append(session_id)
                 if projection.focus_group_id == group_id:
                     projection.focus_group_id = None
-        state.revision += 1
+                    if session_id not in changed_ids:
+                        changed_ids.append(session_id)
+        if changed_ids:
+            await _event(
+                db, user.id, event_type, group_id, at,
+                metadata={"sessionIds": changed_ids}, idempotency_key=idempotency_key,
+            )
+            state.revision += 1
 
 
 async def close_focus_group(db: AsyncSession, user: User, group_id: str, at=None):
