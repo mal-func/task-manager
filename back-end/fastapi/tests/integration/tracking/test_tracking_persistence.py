@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 import pytest
-from sqlalchemy import select\nfrom sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.database import Base
 from app.models import User, MemorySession
 from app.domains.tracking.models import (TrackingSessionState, TrackingSegment, FocusGroup,
