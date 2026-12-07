@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import date, datetime, time
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -64,16 +64,28 @@ class RecurrenceRulePatch(APIModel):
     reminder_offset_seconds: int | None = Field(default=None, ge=0)
     status: Literal["active", "paused", "ended"] | None = None
 
+    @field_validator("local_time")
+    @classmethod
+    def reject_timezone_in_patch_time(cls, value):
+        if value is not None and value.tzinfo is not None:
+            raise ValueError("localTime must be a wall-clock time without a timezone")
+        return value
+
 
 class OccurrencePatch(APIModel):
     status: Literal["in_progress", "completed", "skipped", "dismissed"] | None = None
     scheduled_date: date | None = None
-    scheduled_start_at: object | None = None
-    scheduled_end_at: object | None = None
-    deadline_at: object | None = None
+    scheduled_start_at: datetime | None = None
+    scheduled_end_at: datetime | None = None
+    deadline_at: datetime | None = None
 
     @model_validator(mode="after")
-    def require_change(self):
+    def validate_patch(self):
         if not self.model_fields_set:
             raise ValueError("At least one occurrence field must be supplied")
+        for value in (self.scheduled_start_at, self.scheduled_end_at, self.deadline_at):
+            if value is not None and value.tzinfo is None:
+                raise ValueError("Occurrence datetimes must include an explicit UTC offset")
+        if self.scheduled_start_at and self.scheduled_end_at and self.scheduled_end_at < self.scheduled_start_at:
+            raise ValueError("scheduledEndAt cannot precede scheduledStartAt")
         return self
