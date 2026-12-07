@@ -353,7 +353,7 @@ async def correct_session(db: AsyncSession, user: User, session_id: str, payload
             projection.status = "paused"
             projection.current_state_since = None
             projection.inactivity_reviewed_at = None
-            projection.revision += 1
+        projection.revision += 1
         memberships = await db.scalars(select(FocusGroupMembership).where(
             FocusGroupMembership.owner_id == user.id,
             FocusGroupMembership.session_id == session.id,
@@ -361,6 +361,8 @@ async def correct_session(db: AsyncSession, user: User, session_id: str, payload
         for membership in memberships:
             membership.left_at = at
         projection.focus_group_id = None
+        if session.ended_at and at < utc(session.ended_at):
+            raise ValueError("Correction timestamp cannot precede the completed session end.")
         ordered = sorted(payload.segments, key=lambda item: utc(item.started_at))
         previous_end = None
         normalized = []
@@ -423,6 +425,9 @@ async def get_tracking_state(db: AsyncSession, user: User, at=None,
 
 
 async def get_metrics(db: AsyncSession, user: User, start: datetime, end: datetime):
+    start, end = utc(start), utc(end)
+    if end <= start:
+        raise ValueError("The end of the metrics range must follow its start.")
     # Only node-assigned sessions contribute to assigned tracking duration. Sessions
     # with node_id=None remain visible as sessions, but their time is represented by
     # the derived unassigned complement, matching the actual-timeline read model.
@@ -468,6 +473,8 @@ async def acknowledge_inactivity_review(db: AsyncSession, user: User, session_id
         _, projection = await _owned_session(db, user.id, session_id)
         if projection.status not in ACTIVE_MODES:
             raise ValueError("Only running sessions can be reviewed.")
+        if projection.current_state_since and at < utc(projection.current_state_since):
+            raise ValueError("Review timestamp cannot precede the current session state.")
         projection.inactivity_reviewed_at = at
         projection.revision += 1
         await _event(db, user.id, "session_inactivity_reviewed", session_id, at, session_id)
