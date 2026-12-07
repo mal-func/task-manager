@@ -5,7 +5,7 @@ from sqlalchemy import select\nfrom sqlalchemy.ext.asyncio import async_sessionm
 from app.database import Base
 from app.models import User, MemorySession
 from app.domains.tracking.models import (TrackingSessionState, TrackingSegment, FocusGroup,
-    FocusGroupMembership, UserTrackingState, TrackingEvent)
+    FocusGroupMembership, UserTrackingState)
 
 @pytest.mark.asyncio
 async def test_tracking_tables_persist_concurrent_segments_and_group_membership():
