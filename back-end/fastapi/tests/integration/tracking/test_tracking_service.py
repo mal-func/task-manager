@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
@@ -138,6 +139,7 @@ async def test_inactivity_is_a_review_signal_and_persistent_background_is_exempt
             password_hash="unused")
         db.add(user)
         await db.commit()
+        user = SimpleNamespace(id=user_id)
         focus_id = await service.start_session(db, user, SessionStart(mode="focus"), origin)
         background_id = await service.start_session(db, user, SessionStart(mode="background",
             persistent_background=True), origin)
@@ -206,6 +208,7 @@ async def test_focus_group_membership_add_remove_close_and_event_audit(recorded_
             MemoryNode(id=node_id, owner_id=user_id, node_type="activity", title="Work"),
         ])
         await db.commit()
+        user = SimpleNamespace(id=user_id)
         group_id = await service.create_focus_group(db, user, "Group", origin)
         other_group_id = await service.create_focus_group(db, user, "Other group", origin)
         session_id = await service.start_session(
@@ -323,6 +326,7 @@ async def test_inactivity_review_resets_after_state_transition_and_invalid_actio
             password_hash="unused")
         db.add(user)
         await db.commit()
+        user = SimpleNamespace(id=user_id)
         session_id = await service.start_session(
             db, user, SessionStart(mode="focus"), origin
         )
@@ -376,6 +380,7 @@ async def test_canonical_event_lifecycle_and_idempotency_key_scope(recorded_doma
             password_hash="unused")
         db.add(user)
         await db.commit()
+        user = SimpleNamespace(id=user_id)
         payload = SessionStart(mode="focus")
         session_id = await service.start_session(
             db, user, payload, origin, idempotency_key="start-once"
