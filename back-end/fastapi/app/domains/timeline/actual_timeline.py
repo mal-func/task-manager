@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import MemoryNode, MemorySession
-from app.domains.tracking.models import TrackingCorrection, TrackingEvent, TrackingSegment, TrackingSessionState, UserTrackingState
+from app.domains.tracking.models import TrackingCorrection, TrackingSegment, TrackingSessionState, UserTrackingState
 from app.domains.events.models import DomainEvent
 
 
@@ -132,17 +132,21 @@ async def reconstruct_actual_timeline(db: AsyncSession, owner_id: str, from_at: 
     boundary = _utc(state.tracking_started_at) if state and state.tracking_started_at else left
     unassigned_start = max(left, boundary)
     gaps = _complement(assigned, unassigned_start, effective_right) if effective_right > unassigned_start else []
-    tracking_events = list(await db.scalars(select(TrackingEvent).where(
-        TrackingEvent.owner_id == owner_id, TrackingEvent.occurred_at >= left,
-        TrackingEvent.occurred_at < right,
-    ).order_by(TrackingEvent.occurred_at, TrackingEvent.id)))
     domain_events = list(await db.scalars(select(DomainEvent).where(
         DomainEvent.owner_id == owner_id, DomainEvent.occurred_at >= left,
         DomainEvent.occurred_at < right,
     ).order_by(DomainEvent.occurred_at, DomainEvent.id)))
-    events = [{"id": e.id, "eventType": e.event_type, "entityType": e.entity_type,
-        "entityId": e.entity_id, "occurredAt": _utc(e.occurred_at).isoformat().replace("+00:00", "Z"),
-        "metadata": e.metadata_json or {}} for e in [*tracking_events, *domain_events]]
+    events = [{
+        "id": event.id,
+        "eventType": event.event_type,
+        "entityType": event.entity_type,
+        "entityId": event.entity_id,
+        "nodeId": event.node_id,
+        "sessionId": event.session_id,
+        "occurredAt": _utc(event.occurred_at).isoformat().replace("+00:00", "Z"),
+        "recordedAt": _utc(event.recorded_at).isoformat().replace("+00:00", "Z"),
+        "metadata": event.metadata_json or {},
+    } for event in domain_events]
     events.sort(key=lambda e: (e["occurredAt"], e["id"]))
     # A gap between consecutive segments of one session is a paused interval:
     # mode changes are adjacent segments at the same authoritative transition time.
