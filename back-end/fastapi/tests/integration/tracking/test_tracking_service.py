@@ -404,3 +404,50 @@ async def test_canonical_event_lifecycle_and_idempotency_key_scope(recorded_doma
         projection = await db.get(TrackingSessionState, session_id)
         assert projection.status == "completed"
     await engine.dispose()
+
+
+
+@pytest.mark.asyncio
+async def test_historical_correction_rejects_overlaps_within_one_session(recorded_domain_events):
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = str(uuid4())
+    origin = datetime(2026, 12, 7, 9, tzinfo=timezone.utc)
+    async with factory() as db:
+        user = User(id=user_id, email=f"{user_id}@example.test", name="Invalid correction",
+            password_hash="unused")
+        db.add(user)
+        await db.commit()
+        session_id = await service.start_session(
+            db, user, SessionStart(mode="focus"), origin
+        )
+        await service.transition(
+            db, user, session_id, "complete", at=origin + timedelta(minutes=30)
+        )
+        invalid = SessionCorrection(
+            reason="Overlapping correction intervals",
+            segments=[
+                HistoricalSegment(
+                    mode="focus", started_at=origin,
+                    ended_at=origin + timedelta(minutes=20),
+                ),
+                HistoricalSegment(
+                    mode="background",
+                    started_at=origin + timedelta(minutes=15),
+                    ended_at=origin + timedelta(minutes=25),
+                ),
+            ],
+        )
+        with pytest.raises(ValueError, match="non-overlapping"):
+            await service.correct_session(
+                db, user, session_id, invalid, origin + timedelta(hours=1)
+            )
+        assert await db.scalar(select(TrackingCorrection.id).where(
+            TrackingCorrection.session_id == session_id
+        )) is None
+        projection = await db.get(TrackingSessionState, session_id)
+        assert projection.status == "completed"
+        assert sum(event.event_type == "session_corrected" for event in recorded_domain_events) == 0
+    await engine.dispose()
