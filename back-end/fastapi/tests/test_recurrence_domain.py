@@ -146,3 +146,42 @@ def test_custom_rule_requires_weekdays_and_valid_timezone():
 def test_occurrence_patch_rejects_naive_datetimes():
     with pytest.raises(ValidationError):
         OccurrencePatch.model_validate({"scheduledStartAt": "2026-01-01T09:00:00"})
+
+
+@pytest.mark.asyncio
+async def test_occurrence_materialization_is_idempotent():
+    from sqlalchemy import func, select
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app.database import Base
+    from app.domains.recurrence.models import RecurrenceRule, TaskOccurrence
+    from app.domains.recurrence.service import materialize_occurrences
+    from app.models import MemoryNode, User
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    async with sessions() as db:
+        owner = User(id="owner", email="owner@example.com", name="Owner", password_hash="hash")
+        node = MemoryNode(
+            id="node", owner_id="owner", node_type="task", title="Read",
+            properties={}, status="active",
+        )
+        db.add_all([owner, node])
+        await db.flush()
+        recurrence = RecurrenceRule(
+            id="rule", owner_id="owner", node_id="node", frequency="daily",
+            interval=1, timezone="Asia/Kolkata", start_date=date(2026, 1, 1),
+            local_time="09:00", status="active",
+        )
+        db.add(recurrence)
+        await db.flush()
+        first = await materialize_occurrences(db, recurrence, date(2026, 1, 1), date(2026, 1, 3))
+        second = await materialize_occurrences(db, recurrence, date(2026, 1, 1), date(2026, 1, 3))
+        assert len(first) == 3
+        assert second == []
+        await db.commit()
+        count = await db.scalar(select(func.count()).select_from(TaskOccurrence))
+        assert count == 3
+    await engine.dispose()
