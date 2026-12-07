@@ -1,5 +1,5 @@
 """Planning schedule CRUD and calendar read services."""
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -184,7 +184,8 @@ async def delete_schedule(
     ))
     if item is None:
         raise HTTPException(404, detail=("NOT_FOUND", "Planning schedule not found."))
-    await db.delete(item)
+    item.status = "cancelled"
+    item.updated_at = utc_now()
     await db.commit()
     return success({"deleted": True, "id": schedule_id})
 
