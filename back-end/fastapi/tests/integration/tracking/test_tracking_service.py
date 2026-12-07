@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.database import Base
-from app.models import User
+from app.models import MemoryNode, User
 from app.domains.tracking.schemas import SessionStart, HistoricalSegment, SessionCorrection
 from app.domains.tracking import service
 from app.domains.tracking.models import TrackingCorrection, TrackingSegment, TrackingSessionState
@@ -23,14 +23,20 @@ async def test_concurrent_sessions_transitions_groups_and_metrics():
         user = User(id=user_id, email=f"{user_id}@example.test", name="Tracking",
             password_hash="unused")
         db.add(user)
+        node_ids = [str(uuid4()) for _ in range(3)]
+        db.add_all([
+            MemoryNode(id=node_ids[0], owner_id=user_id, node_type="activity", title="Coding"),
+            MemoryNode(id=node_ids[1], owner_id=user_id, node_type="subject", title="Reading"),
+            MemoryNode(id=node_ids[2], owner_id=user_id, node_type="activity", title="Music"),
+        ])
         await db.commit()
         group_id = await service.create_focus_group(db, user, "Concurrent work", origin)
         first = await service.start_session(db, user, SessionStart(mode="focus",
-            focus_group_id=group_id, title="Coding"), origin + timedelta(minutes=1))
+            node_id=node_ids[0], focus_group_id=group_id, title="Coding"), origin + timedelta(minutes=1))
         second = await service.start_session(db, user, SessionStart(mode="focus",
-            focus_group_id=group_id, title="Reading"), origin + timedelta(minutes=1))
+            node_id=node_ids[1], focus_group_id=group_id, title="Reading"), origin + timedelta(minutes=1))
         background = await service.start_session(db, user, SessionStart(mode="background",
-            title="Music", persistent_background=True), origin + timedelta(minutes=1))
+            node_id=node_ids[2], title="Music", persistent_background=True), origin + timedelta(minutes=1))
         assert len((await db.scalars(select(TrackingSessionState).where(
             TrackingSessionState.owner_id == user_id,
             TrackingSessionState.status == "focus"))).all()) == 2
@@ -64,11 +70,19 @@ async def test_historical_correction_is_append_only_and_replaces_derived_duratio
         user = User(id=user_id, email=f"{user_id}@example.test", name="Correction",
             password_hash="unused")
         db.add(user)
+        focus_node_id, background_node_id = str(uuid4()), str(uuid4())
+        db.add_all([
+            MemoryNode(id=focus_node_id, owner_id=user_id, node_type="activity", title="Focus"),
+            MemoryNode(id=background_node_id, owner_id=user_id, node_type="activity", title="Background"),
+        ])
         await db.commit()
-        session_id = await service.start_session(db, user, SessionStart(mode="focus"),
-            origin, idempotency_key="start-1")
+        session_id = await service.start_session(
+            db, user, SessionStart(mode="focus", node_id=focus_node_id),
+            origin, idempotency_key="start-1"
+        )
         background_id = await service.start_session(
-            db, user, SessionStart(mode="background"), origin + timedelta(minutes=5)
+            db, user, SessionStart(mode="background", node_id=background_node_id),
+            origin + timedelta(minutes=5)
         )
         await service.transition(db, user, session_id, "complete",
             at=origin + timedelta(minutes=30))
