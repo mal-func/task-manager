@@ -85,6 +85,17 @@ async def reconstruct_actual_timeline(db: AsyncSession, owner_id: str, from_at: 
     for relationship_type, source_id, target_id in edges:
         child, parent = (source_id, target_id) if relationship_type == "part of" else (target_id, source_id)
         parent_map[child] = parent
+    ancestor_ids, frontier = set(), list(node_ids)
+    while frontier:
+        parent_id = parent_map.get(frontier.pop())
+        if parent_id and parent_id not in ancestor_ids:
+            ancestor_ids.add(parent_id)
+            frontier.append(parent_id)
+    missing_ancestors = ancestor_ids - set(node_map)
+    if missing_ancestors:
+        ancestors = await db.scalars(select(MemoryNode).where(
+            MemoryNode.owner_id == owner_id, MemoryNode.id.in_(missing_ancestors)))
+        node_map.update({item.id: item for item in ancestors})
     def breadcrumb(node_id):
         path, seen, current = [], set(), node_id
         while current and current not in seen and current in node_map:
