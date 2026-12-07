@@ -1,0 +1,262 @@
+"""Recurrence rule and materialized occurrence API."""
+from datetime import date, datetime, time, timedelta, timezone
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.dependencies import get_current_user, require_csrf
+from app.domains.recurrence.models import RecurrenceRule, TaskOccurrence
+from app.domains.recurrence.schemas import OccurrencePatch, RecurrenceRuleCreate, RecurrenceRulePatch
+from app.domains.recurrence.service import mark_overdue, materialize_occurrences
+from app.models import MemoryNode, User
+from app.responses import success
+
+router = APIRouter(prefix="/recurrence", tags=["recurrence"])
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def iso(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def rule_data(rule: RecurrenceRule) -> dict:
+    return {
+        "id": rule.id, "nodeId": rule.node_id, "frequency": rule.frequency,
+        "interval": rule.interval, "byWeekday": rule.by_weekday,
+        "localTime": rule.local_time, "timezone": rule.timezone,
+        "startDate": rule.start_date.isoformat(),
+        "endDate": rule.end_date.isoformat() if rule.end_date else None,
+        "maxOccurrences": rule.max_occurrences, "durationSeconds": rule.duration_seconds,
+        "reminderOffsetSeconds": rule.reminder_offset_seconds, "status": rule.status,
+        "createdAt": iso(rule.created_at), "updatedAt": iso(rule.updated_at),
+    }
+
+
+def occurrence_data(item: TaskOccurrence) -> dict:
+    return {
+        "id": item.id, "recurrenceRuleId": item.recurrence_rule_id, "nodeId": item.node_id,
+        "scheduleId": item.schedule_id, "occurrenceKey": item.occurrence_key,
+        "scheduledDate": item.scheduled_date.isoformat() if item.scheduled_date else None,
+        "scheduledStartAt": iso(item.scheduled_start_at), "scheduledEndAt": iso(item.scheduled_end_at),
+        "deadlineAt": iso(item.deadline_at), "status": item.status,
+        "completedAt": iso(item.completed_at), "rescheduledFromOccurrenceId": item.rescheduled_from_occurrence_id,
+        "createdAt": iso(item.created_at), "updatedAt": iso(item.updated_at),
+    }
+
+
+async def owned_node(db: AsyncSession, owner_id: str, node_id: str) -> None:
+    node = await db.scalar(select(MemoryNode).where(
+        MemoryNode.id == node_id, MemoryNode.owner_id == owner_id
+    ))
+    if node is None:
+        raise HTTPException(404, detail=("NOT_FOUND", "Recurrence target not found."))
+    if node.node_type not in {"life_area", "activity", "subject", "pursuit", "action", "task"}:
+        raise HTTPException(400, detail=("INVALID_RECURRENCE_TARGET", "This node type cannot recur."))
+
+
+@router.post("/rules")
+async def create_rule(
+    payload: RecurrenceRuleCreate,
+    user: User = Depends(get_current_user),
+    _csrf: None = Depends(require_csrf),
+    db: AsyncSession = Depends(get_db),
+):
+    await owned_node(db, user.id, payload.node_id)
+    values = payload.model_dump()
+    if values["local_time"] is not None:
+        values["local_time"] = values["local_time"].isoformat(timespec="minutes")
+    rule = RecurrenceRule(id=str(uuid4()), owner_id=user.id, status="active", **values)
+    db.add(rule)
+    await db.commit()
+    await db.refresh(rule)
+    return success({"rule": rule_data(rule)}, status_code=201)
+
+
+@router.get("/rules")
+async def list_rules(
+    node_id: str | None = Query(default=None, alias="nodeId"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    query = select(RecurrenceRule).where(RecurrenceRule.owner_id == user.id)
+    if node_id:
+        query = query.where(RecurrenceRule.node_id == node_id)
+    rows = await db.scalars(query.order_by(RecurrenceRule.created_at.desc()))
+    return success({"rules": [rule_data(row) for row in rows]})
+
+
+@router.patch("/rules/{rule_id}")
+async def update_rule(
+    rule_id: str,
+    payload: RecurrenceRulePatch,
+    user: User = Depends(get_current_user),
+    _csrf: None = Depends(require_csrf),
+    db: AsyncSession = Depends(get_db),
+):
+    rule = await db.scalar(select(RecurrenceRule).where(
+        RecurrenceRule.id == rule_id, RecurrenceRule.owner_id == user.id
+    ))
+    if rule is None:
+        raise HTTPException(404, detail=("NOT_FOUND", "Recurrence rule not found."))
+    changes = payload.model_dump(exclude_unset=True)
+    candidate = {
+        "node_id": rule.node_id, "frequency": rule.frequency, "interval": rule.interval,
+        "by_weekday": rule.by_weekday, "local_time": time.fromisoformat(rule.local_time) if rule.local_time else None,
+        "timezone": rule.timezone, "start_date": rule.start_date, "end_date": rule.end_date,
+        "max_occurrences": rule.max_occurrences, "duration_seconds": rule.duration_seconds,
+        "reminder_offset_seconds": rule.reminder_offset_seconds,
+    }
+    candidate.update({key: value for key, value in changes.items() if key != "status"})
+    try:
+        validated = RecurrenceRuleCreate.model_validate(candidate)
+    except Exception as exc:
+        raise HTTPException(400, detail=("VALIDATION_ERROR", str(exc))) from None
+    # Rule edits affect only future unstarted occurrences. Completed and past records are immutable.
+    now = utc_now()
+    future = await db.scalars(select(TaskOccurrence).where(
+        TaskOccurrence.owner_id == user.id,
+        TaskOccurrence.recurrence_rule_id == rule.id,
+        TaskOccurrence.status.in_(["pending", "overdue"]),
+    ))
+    for occurrence in future:
+        scheduled = occurrence.scheduled_start_at
+        if scheduled is None and occurrence.scheduled_date:
+            scheduled = datetime.combine(occurrence.scheduled_date + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        if scheduled is None or scheduled > now:
+            occurrence.status = "dismissed"
+    for key, value in validated.model_dump().items():
+        if key == "local_time":
+            value = value.isoformat(timespec="minutes") if value else None
+        setattr(rule, key, value)
+    if "status" in changes:
+        rule.status = changes["status"]
+    rule.updated_at = now
+    await db.commit()
+    await db.refresh(rule)
+    return success({"rule": rule_data(rule)})
+
+
+async def set_rule_status(rule_id: str, owner_id: str, status: str, db: AsyncSession):
+    rule = await db.scalar(select(RecurrenceRule).where(
+        RecurrenceRule.id == rule_id, RecurrenceRule.owner_id == owner_id
+    ))
+    if rule is None:
+        raise HTTPException(404, detail=("NOT_FOUND", "Recurrence rule not found."))
+    if rule.status == "ended" and status != "ended":
+        raise HTTPException(409, detail=("RULE_ENDED", "An ended recurrence rule cannot be resumed."))
+    rule.status = status
+    rule.updated_at = utc_now()
+    await db.commit()
+    await db.refresh(rule)
+    return success({"rule": rule_data(rule)})
+
+
+@router.post("/rules/{rule_id}/pause")
+async def pause_rule(rule_id: str, user: User = Depends(get_current_user), _csrf: None = Depends(require_csrf), db: AsyncSession = Depends(get_db)):
+    return await set_rule_status(rule_id, user.id, "paused", db)
+
+
+@router.post("/rules/{rule_id}/resume")
+async def resume_rule(rule_id: str, user: User = Depends(get_current_user), _csrf: None = Depends(require_csrf), db: AsyncSession = Depends(get_db)):
+    return await set_rule_status(rule_id, user.id, "active", db)
+
+
+@router.get("/occurrences")
+async def list_occurrences(
+    from_date: date = Query(alias="from"),
+    to_date: date = Query(alias="to"),
+    node_id: str | None = Query(default=None, alias="nodeId"),
+    status: str | None = None,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if to_date < from_date:
+        raise HTTPException(400, detail=("VALIDATION_ERROR", "to must not precede from."))
+    rules_query = select(RecurrenceRule).where(
+        RecurrenceRule.owner_id == user.id, RecurrenceRule.status == "active",
+        RecurrenceRule.start_date <= to_date,
+    )
+    if node_id:
+        rules_query = rules_query.where(RecurrenceRule.node_id == node_id)
+    rules = await db.scalars(rules_query)
+    for rule in rules:
+        await materialize_occurrences(db, rule, from_date, to_date)
+    await db.flush()
+    rows_query = select(TaskOccurrence).where(
+        TaskOccurrence.owner_id == user.id,
+        ((TaskOccurrence.scheduled_date >= from_date) & (TaskOccurrence.scheduled_date <= to_date))
+        | ((TaskOccurrence.scheduled_start_at >= datetime.combine(from_date, time.min, tzinfo=timezone.utc))
+           & (TaskOccurrence.scheduled_start_at < datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=timezone.utc))),
+    )
+    if node_id:
+        rows_query = rows_query.where(TaskOccurrence.node_id == node_id)
+    rows = list(await db.scalars(rows_query.order_by(TaskOccurrence.scheduled_date, TaskOccurrence.scheduled_start_at)))
+    rule_map = {rule.id: rule for rule in rules}
+    now = utc_now()
+    for item in rows:
+        rule = rule_map.get(item.recurrence_rule_id)
+        if rule:
+            mark_overdue(item, now, rule.timezone)
+    if status:
+        rows = [item for item in rows if item.status == status]
+    await db.commit()
+    return success({"occurrences": [occurrence_data(item) for item in rows]})
+
+
+@router.patch("/occurrences/{occurrence_id}")
+async def update_occurrence(
+    occurrence_id: str,
+    payload: OccurrencePatch,
+    user: User = Depends(get_current_user),
+    _csrf: None = Depends(require_csrf),
+    db: AsyncSession = Depends(get_db),
+):
+    item = await db.scalar(select(TaskOccurrence).where(
+        TaskOccurrence.id == occurrence_id, TaskOccurrence.owner_id == user.id
+    ))
+    if item is None:
+        raise HTTPException(404, detail=("NOT_FOUND", "Occurrence not found."))
+    changes = payload.model_dump(exclude_unset=True)
+    reschedule_fields = {"scheduled_date", "scheduled_start_at", "scheduled_end_at", "deadline_at"}
+    if reschedule_fields.intersection(changes):
+        if item.status in {"completed", "skipped", "dismissed", "rescheduled"}:
+            raise HTTPException(409, detail=("OCCURRENCE_CLOSED", "This occurrence can no longer be rescheduled."))
+        replacement = TaskOccurrence(
+            id=str(uuid4()), owner_id=item.owner_id, recurrence_rule_id=item.recurrence_rule_id,
+            node_id=item.node_id, schedule_id=item.schedule_id,
+            occurrence_key=f"rescheduled:{item.id}",
+            scheduled_date=changes.get("scheduled_date", item.scheduled_date),
+            scheduled_start_at=changes.get("scheduled_start_at", item.scheduled_start_at),
+            scheduled_end_at=changes.get("scheduled_end_at", item.scheduled_end_at),
+            deadline_at=changes.get("deadline_at", item.deadline_at),
+            status="pending", rescheduled_from_occurrence_id=item.id,
+        )
+        for field in ("scheduled_start_at", "scheduled_end_at", "deadline_at"):
+            value = getattr(replacement, field)
+            if value is not None and value.tzinfo is None:
+                raise HTTPException(400, detail=("VALIDATION_ERROR", f"{field} must include a UTC offset."))
+        item.status = "rescheduled"
+        db.add(replacement)
+        await db.commit()
+        await db.refresh(replacement)
+        return success({"occurrence": occurrence_data(replacement), "rescheduledFromOccurrenceId": item.id}, status_code=200)
+    if "status" in changes:
+        next_status = changes["status"]
+        if item.status in {"completed", "skipped", "dismissed", "rescheduled"} and next_status != item.status:
+            raise HTTPException(409, detail=("OCCURRENCE_CLOSED", "A closed occurrence cannot change state."))
+        item.status = next_status
+        item.completed_at = utc_now() if next_status == "completed" else None
+    item.updated_at = utc_now()
+    await db.commit()
+    await db.refresh(item)
+    return success({"occurrence": occurrence_data(item)})
