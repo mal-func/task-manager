@@ -28,7 +28,7 @@ describe("ExplorePage", () => {
     expect(screen.getByRole("heading", { name: "Research" })).toBeInTheDocument();
     expect(screen.getAllByText("Read paper").length).toBeGreaterThan(0);
     expect(screen.getByText(/Actual engagement history/)).toBeInTheDocument();
-    expect(screen.getByText("Gross tracked")).toBeInTheDocument();
+    expect(screen.getByText("Focus tracked")).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText("Search within Research…"), { target: { value: "paper" } });
     expect(screen.getByText("Research / Memory / Read paper")).toBeInTheDocument();
   });
