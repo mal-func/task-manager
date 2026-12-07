@@ -62,7 +62,7 @@ describe("NavSearch", () => {
 
     const input = screen.getByRole("searchbox", { name: "Search navigation" });
     await user.type(input, "Home");
-    await user.click(await screen.findByRole("button", { name: "Memory" }));
+    await user.click(await screen.findByRole("button", { name: "Home" }));
 
     expect(input).toHaveValue("");
   });
