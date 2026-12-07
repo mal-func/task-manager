@@ -207,6 +207,7 @@ async def test_focus_group_membership_add_remove_close_and_event_audit(recorded_
         ])
         await db.commit()
         group_id = await service.create_focus_group(db, user, "Group", origin)
+        other_group_id = await service.create_focus_group(db, user, "Other group", origin)
         session_id = await service.start_session(
             db, user, SessionStart(mode="focus", node_id=node_id), origin
         )
@@ -220,6 +221,14 @@ async def test_focus_group_membership_add_remove_close_and_event_audit(recorded_
             idempotency_key="member-add-once",
         )
         await service.change_group_membership(db, user, group_id, [session_id], True, origin)
+        with pytest.raises(ValueError, match="different focus group"):
+            await service.change_group_membership(
+                db, user, other_group_id, [session_id], True, origin
+            )
+        with pytest.raises(ValueError, match="different focus group"):
+            await service.change_group_membership(
+                db, user, other_group_id, [session_id], False, origin
+            )
         active = list((await db.scalars(select(FocusGroupMembership).where(
             FocusGroupMembership.session_id == session_id,
             FocusGroupMembership.left_at.is_(None),
