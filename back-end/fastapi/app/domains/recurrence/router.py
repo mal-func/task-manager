@@ -10,7 +10,7 @@ from app.database import get_db
 from app.dependencies import get_current_user, require_csrf
 from app.domains.recurrence.models import RecurrenceRule, TaskOccurrence
 from app.domains.recurrence.schemas import OccurrencePatch, RecurrenceRuleCreate, RecurrenceRulePatch
-from app.domains.recurrence.service import (\n    make_rescheduled_occurrence, mark_overdue, materialize_occurrences,\n    transition_occurrence_status,\n)
+from app.domains.recurrence.service import make_rescheduled_occurrence, mark_overdue, materialize_occurrences, transition_occurrence_status
 from app.models import MemoryNode, User
 from app.responses import success
 
