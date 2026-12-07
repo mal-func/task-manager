@@ -138,8 +138,8 @@ A node can have more than one planned window over time, so do not put all schedu
 Fields:
 - id
 - ownerId
-- nodeId
-- scheduleKind: period | time_block | deadline
+- nodeId (nullable only for user-level availability windows)
+- scheduleKind: period | time_block | deadline | availability
 - plannedStartAt (nullable)
 - plannedEndAt (nullable)
 - plannedStartDate (nullable, date-only)
@@ -150,8 +150,12 @@ Fields:
 - status: active | cancelled | superseded
 - createdAt
 - updatedAt
+- idempotencyKey (nullable for legacy rows; required for API-created rows)
+- requestHash (SHA-256 of normalized validated request; nullable for legacy rows)
 
-Validation must ensure a schedule has a meaningful date/time boundary and that end is not before start. Date-only periods must not be coerced into midnight UTC timestamps. Deadline-only schedules are valid.
+Unique constraint: (ownerId, idempotencyKey), allowing multiple null values for legacy records.
+
+Validation must ensure a schedule has a meaningful date/time boundary and that end is not before start. Date-only periods must not be coerced into midnight UTC timestamps. Deadline-only schedules are valid. availability is user-level (nodeId null), requires both start and end as date-only or instant boundaries, and cannot carry a deadline or target duration. It is intent metadata only and never creates tracking sessions.
 
 ### recurrence_rules
 
@@ -196,7 +200,7 @@ Fields:
 
 Unique constraint: (ownerId, recurrenceRuleId, occurrenceKey) for generated recurrence occurrences. The occurrence generator must be idempotent.
 
-One-off schedules may be represented directly in planning_schedules or materialized as task_occurrences when reminders/actionable occurrence state is needed. Do not create duplicate sources of truth; finalize this distinction during schema review.
+One-off schedules are represented only in planning_schedules; recurring instances are represented only in task_occurrences. Do not materialize one-off schedules as task_occurrences. Date-only occurrences have no delivery instant; reminders referencing them require an explicit fireAt.
 
 ## D. Reminder tables
 
