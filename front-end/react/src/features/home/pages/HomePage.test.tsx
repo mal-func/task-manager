@@ -17,7 +17,7 @@ describe("HomePage", () => {
     render(<HomePage graph={graph} onExplore={vi.fn()} onCreate={vi.fn()}/>);
     expect(screen.getByRole("heading", { name: "What are you spending time on?" })).toBeInTheDocument();
     expect(screen.getByText("Recently engaged")).toBeInTheDocument();
-    expect(screen.getByText("Read a paper")).toBeInTheDocument();
+    expect(screen.getAllByText("Read a paper").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("Research")).toBeInTheDocument();
   });
   it("opens a life area when its summary row is selected", () => {
