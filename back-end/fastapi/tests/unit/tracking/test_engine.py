@@ -32,7 +32,7 @@ def test_paused_and_completed_do_not_contribute_segments():
     ("focus", "pause", None, "paused"), ("background", "pause", None, "paused"),
     ("paused", "resume", "focus", "focus"), ("paused", "resume", "background", "background"),
     ("focus", "set-mode", "background", "background"),
-    ("background", "set-mode", "focus", "focus"), ("paused", "complete", None, "completed"),
+    ("background", "set-mode", "focus", "focus"), ("paused", "complete", None, "completed"), ("focus", "stop", None, "completed"),
 ])
 def test_explicit_state_transitions(status, action, mode, expected):
     assert validate_transition(status, action, mode) == expected
