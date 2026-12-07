@@ -31,7 +31,20 @@ describe("hierarchy model", () => {
     expect(searchNodes(graph, "paper", "area").map((node) => node.id)).toEqual(["activity"]);
     expect(searchNodes(graph, "thought", "area")).toEqual([]);
   });
-  it("orders recently engaged nodes from actual session timestamps", () => {
-    expect(latestEngagements(graph).map((node) => node.id)).toEqual(["activity"]);
+  it("orders recently engaged nodes by session start rather than record creation", () => {
+    const activity = graph.nodes.find((node) => node.id === "activity")!;
+    const subject = graph.nodes.find((node) => node.id === "subject")!;
+    const engagementGraph = {
+      ...graph,
+      nodes: [
+        { ...activity, createdAt: "2026-12-01T00:00:00Z" },
+        { ...subject, createdAt: "2026-01-01T00:00:00Z" },
+      ],
+      sessions: [
+        { id: "older", nodeId: "activity", title: activity.title, startedAt: "2026-02-01T10:00:00Z", endedAt: "2026-02-01T11:00:00Z", createdAt: "2026-12-01T00:00:00Z" },
+        { id: "newer", nodeId: "subject", title: subject.title, startedAt: "2026-03-01T10:00:00Z", endedAt: "2026-03-01T11:00:00Z", createdAt: "2026-01-01T00:00:00Z" },
+      ],
+    };
+    expect(latestEngagements(engagementGraph).map((node) => node.id)).toEqual(["subject", "activity"]);
   });
 });
