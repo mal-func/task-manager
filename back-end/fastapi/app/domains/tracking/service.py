@@ -55,6 +55,10 @@ async def _event(db, owner_id, event_type, entity_id, occurred_at, session_id=No
                  metadata=None, idempotency_key=None):
     from app.domains.events.recorder import record_event
 
+    node_id = (metadata or {}).get("nodeId")
+    if session_id and node_id is None:
+        session = await db.get(MemorySession, session_id)
+        node_id = session.node_id if session else None
     await record_event(
         db,
         owner_id=owner_id,
@@ -63,7 +67,7 @@ async def _event(db, owner_id, event_type, entity_id, occurred_at, session_id=No
         entity_id=entity_id,
         occurred_at=occurred_at,
         session_id=session_id,
-        node_id=(metadata or {}).get("nodeId"),
+        node_id=node_id,
         metadata=metadata or {},
         idempotency_key=idempotency_key,
     )
