@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import MemoryNode, MemorySession, User
-from .engine import ACTIVE_MODES, duration_metrics, validate_transition, utc
+from .engine import ACTIVE_MODES, duration_metrics, unassigned_intervals, validate_transition, utc
 from .models import (
     FocusGroup, FocusGroupMembership, TrackingCorrection, TrackingEvent,
     TrackingSegment, TrackingSessionState, UserTrackingState,
@@ -70,6 +70,11 @@ async def _owned_session(db, user_id: str, session_id: str):
 
 
 async def _close_segment(db, owner_id, session_id, at):
+    latest = await db.scalar(select(TrackingSegment).where(
+        TrackingSegment.owner_id == owner_id, TrackingSegment.session_id == session_id
+    ).order_by(TrackingSegment.started_at.desc()).limit(1))
+    if latest and latest.ended_at and utc(at) < utc(latest.ended_at):
+        raise ValueError("Transition timestamp would overlap this session history.")
     segment = await db.scalar(select(TrackingSegment).where(
         TrackingSegment.owner_id == owner_id,
         TrackingSegment.session_id == session_id,
@@ -246,16 +251,26 @@ async def close_focus_group(db: AsyncSession, user: User, group_id: str, at=None
         state.revision += 1
 
 
-async def correct_session(db: AsyncSession, user: User, session_id: str, payload, at=None):
+async def correct_session(db: AsyncSession, user: User, session_id: str, payload, at=None, idempotency_key=None):
     at = utc(at or now_utc())
     async with _transaction(db):
         state = await _lock_user(db, user.id, at)
         session, projection = await _owned_session(db, user.id, session_id)
+        if idempotency_key and await db.scalar(select(TrackingEvent).where(
+            TrackingEvent.owner_id == user.id, TrackingEvent.idempotency_key == idempotency_key
+        )):
+            return session.id
         if projection.status in ACTIVE_MODES:
             await _close_segment(db, user.id, session.id, at)
             projection.status = "paused"
             projection.current_state_since = None
-            projection.focus_group_id = None
+        memberships = await db.scalars(select(FocusGroupMembership).where(
+            FocusGroupMembership.owner_id == user.id,
+            FocusGroupMembership.session_id == session.id,
+            FocusGroupMembership.left_at.is_(None)))
+        for membership in memberships:
+            membership.left_at = at
+        projection.focus_group_id = None
         ordered = sorted(payload.segments, key=lambda item: utc(item.started_at))
         previous_end = None
         normalized = []
@@ -274,7 +289,7 @@ async def correct_session(db: AsyncSession, user: User, session_id: str, payload
         if projection.status == "completed":
             session.ended_at = ordered[-1].ended_at
         await _event(db, user.id, "session_corrected", session.id, at, session.id,
-            {"reason": payload.reason, "segments": len(ordered)})
+            {"reason": payload.reason, "segments": len(ordered)}, idempotency_key)
         state.revision += 1
 
 
@@ -334,8 +349,13 @@ async def get_metrics(db: AsyncSession, user: User, start: datetime, end: dateti
                     started_at=datetime.fromisoformat(item["startedAt"]),
                     ended_at=datetime.fromisoformat(item["endedAt"])))
     state = await db.get(UserTrackingState, user.id)
-    return duration_metrics(segments, start, end,
-        state.tracking_started_at if state else None)
+    boundary = state.tracking_started_at if state else None
+    result = duration_metrics(segments, start, end, boundary)
+    result["unassignedIntervals"] = [
+        {"start": left.isoformat(), "end": right.isoformat()}
+        for left, right in unassigned_intervals(segments, start, end, boundary)
+    ]
+    return result
 
 async def acknowledge_inactivity_review(db: AsyncSession, user: User, session_id: str, at=None):
     at = utc(at or now_utc())
