@@ -117,3 +117,32 @@ async def test_inactivity_is_a_review_signal_and_persistent_background_is_exempt
         by_id = {item["id"]: item for item in state["sessions"]}
         assert by_id[focus_id]["inactivityReviewRecommended"] is False
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_start_and_focus_group_creation_are_idempotent():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = str(uuid4())
+    origin = datetime(2026, 12, 7, 9, tzinfo=timezone.utc)
+    async with factory() as db:
+        user = User(id=user_id, email=f"{user_id}@example.test", name="Idempotency",
+            password_hash="unused")
+        db.add(user)
+        await db.commit()
+        group_one = await service.create_focus_group(db, user, "Group", origin,
+            idempotency_key="group-create")
+        group_two = await service.create_focus_group(db, user, "Group", origin,
+            idempotency_key="group-create")
+        assert group_one == group_two
+        payload = SessionStart(mode="focus", focus_group_id=group_one)
+        first = await service.start_session(db, user, payload, origin,
+            idempotency_key="session-start")
+        second = await service.start_session(db, user, payload, origin,
+            idempotency_key="session-start")
+        assert first == second
+        assert len((await db.scalars(select(TrackingSegment).where(
+            TrackingSegment.session_id == first))).all()) == 1
+    await engine.dispose()
