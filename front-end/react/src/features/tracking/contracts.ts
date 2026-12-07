@@ -2,7 +2,7 @@ export type SessionStatus = "focus" | "background" | "paused" | "completed";
 export type SessionMode = Extract<SessionStatus, "focus" | "background">;
 export interface TrackingSegment { id:string; sessionId:string; mode:SessionMode; startedAt:string; endedAt:string|null; }
 export interface TrackingSession { id:string; nodeId:string|null; title:string; status:SessionStatus; startedAt:string; endedAt:string|null; currentStateSince:string|null; focusGroupId:string|null; createdAt?:string; segments?:TrackingSegment[]; inactivityReviewRecommended?:boolean; currentStateElapsedSeconds?:number; persistentBackground?:boolean; }
-export interface FocusGroup { id:string; title:string; status:"open"|"closed"; createdAt:string; startedAt?:string; closedAt:string|null; sessionIds:string[]; }
+export interface FocusGroup { id:string; title:string; status:"open"|"closed"; createdAt?:string; startedAt?:string; closedAt?:string|null; sessionIds:string[]; }
 export interface TrackingMetrics { focusSeconds:number; backgroundSeconds:number; grossTrackedSeconds:number; uniqueElapsedSeconds:number; unassignedSeconds:number; unassignedIntervals?:Array<{start:string;end:string}>; }
 export interface TrackingState { serverNow:string; focusGroup:FocusGroup|null; sessions:TrackingSession[]; revision?:number; trackingStartedAt?:string|null; metrics?:TrackingMetrics; }
 export interface Schedule { id:string; nodeId:string; nodeTitle?:string; nodeType?:string; scheduleKind:"period"|"time_block"|"deadline"|"availability"; plannedStartAt:string|null; plannedEndAt:string|null; plannedStartDate?:string|null; plannedEndDate?:string|null; deadlineAt:string|null; targetDurationSeconds:number|null; timezone:string; status?:string; createdAt?:string; updatedAt?:string; }
