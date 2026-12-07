@@ -1,9 +1,11 @@
 """Recurrence rule and materialized occurrence API."""
 from datetime import date, datetime, time, timedelta, timezone
+import hashlib
+import json
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -69,17 +71,44 @@ async def owned_node(db: AsyncSession, owner_id: str, node_id: str) -> None:
 @router.post("/rules")
 async def create_rule(
     payload: RecurrenceRuleCreate,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=128),
     user: User = Depends(get_current_user),
     _csrf: None = Depends(require_csrf),
     db: AsyncSession = Depends(get_db),
 ):
     await owned_node(db, user.id, payload.node_id)
     values = payload.model_dump()
+    normalized = json.dumps(payload.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+    request_hash = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    existing = await db.scalar(select(RecurrenceRule).where(
+        RecurrenceRule.owner_id == user.id,
+        RecurrenceRule.idempotency_key == idempotency_key,
+    ))
+    if existing is not None:
+        if existing.request_hash != request_hash:
+            raise HTTPException(409, detail=("IDEMPOTENCY_KEY_REUSED", "Idempotency-Key was already used with a different request."))
+        return success({"rule": rule_data(existing)})
+
     if values["local_time"] is not None:
         values["local_time"] = values["local_time"].isoformat(timespec="seconds")
-    rule = RecurrenceRule(id=str(uuid4()), owner_id=user.id, status="active", **values)
+    rule = RecurrenceRule(
+        id=str(uuid4()), owner_id=user.id, status="active",
+        idempotency_key=idempotency_key, request_hash=request_hash, **values,
+    )
     db.add(rule)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        existing = await db.scalar(select(RecurrenceRule).where(
+            RecurrenceRule.owner_id == user.id,
+            RecurrenceRule.idempotency_key == idempotency_key,
+        ))
+        if existing is None:
+            raise
+        if existing.request_hash != request_hash:
+            raise HTTPException(409, detail=("IDEMPOTENCY_KEY_REUSED", "Idempotency-Key was already used with a different request."))
+        return success({"rule": rule_data(existing)})
     await db.refresh(rule)
     return success({"rule": rule_data(rule)}, status_code=201)
 
