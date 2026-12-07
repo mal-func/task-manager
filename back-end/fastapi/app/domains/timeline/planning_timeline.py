@@ -1,7 +1,7 @@
 """Planned chronology; intentionally independent from actual tracking."""
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
-from sqlalchemy import select
+from sqlalchemy import select, or_, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import MemoryNode, MemoryRelationship
 from app.domains.planning.models import PlanningSchedule
@@ -55,6 +55,17 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
         PlanningSchedule.status == "active")
     if scope_ids is not None:
         query = query.where(PlanningSchedule.node_id.in_(scope_ids))
+    local_start = left.date() - timedelta(days=1)
+    local_end = right.date() + timedelta(days=1)
+    query = query.where(or_(
+        and_(PlanningSchedule.planned_start_at.is_not(None), PlanningSchedule.planned_start_at < right,
+             or_(PlanningSchedule.planned_end_at.is_(None), PlanningSchedule.planned_end_at >= left)),
+        and_(PlanningSchedule.planned_start_at.is_(None), PlanningSchedule.planned_end_at.is_(None)),
+        and_(PlanningSchedule.planned_start_date.is_not(None), PlanningSchedule.planned_start_date <= local_end,
+             or_(PlanningSchedule.planned_end_date.is_(None), PlanningSchedule.planned_end_date >= local_start)),
+        and_(PlanningSchedule.deadline_at.is_not(None), PlanningSchedule.deadline_at >= left,
+             PlanningSchedule.deadline_at < right),
+    ))
     schedules = list(await db.scalars(query))
     def overlaps(row):
         if row.planned_start_date or row.planned_end_date:
@@ -69,9 +80,25 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
     if scope_ids is not None:
         nodes_query = nodes_query.where(MemoryNode.id.in_(scope_ids))
     node_map = {node.id: node for node in await db.scalars(nodes_query)}
+    hierarchy_edges = list(await db.execute(select(MemoryRelationship.relationship_type,
+        MemoryRelationship.source_node_id, MemoryRelationship.target_node_id).where(
+        MemoryRelationship.owner_id == owner_id,
+        MemoryRelationship.relationship_type.in_(["part of", "contains"]))))
+    parent_map = {}
+    for relationship_type, source_id, target_id in hierarchy_edges:
+        child, parent = (source_id, target_id) if relationship_type == "part of" else (target_id, source_id)
+        parent_map[child] = parent
+    def breadcrumb(node_id):
+        path, seen, current = [], set(), node_id
+        while current and current not in seen and current in node_map:
+            seen.add(current)
+            node = node_map[current]
+            path.append({"id": node.id, "type": node.node_type, "title": node.title})
+            current = parent_map.get(current)
+        return list(reversed(path))
     schedule_items = [{"id": row.id, "kind": "schedule", "scheduleKind": row.schedule_kind,
         "nodeId": row.node_id, "node": ({"id": row.node_id, "type": node_map[row.node_id].node_type,
-        "title": node_map[row.node_id].title} if row.node_id in node_map else None),
+        "title": node_map[row.node_id].title, "breadcrumb": breadcrumb(row.node_id)} if row.node_id in node_map else None),
         "plannedStartAt": _utc(row.planned_start_at).isoformat() if row.planned_start_at else None,
         "plannedEndAt": _utc(row.planned_end_at).isoformat() if row.planned_end_at else None,
         "plannedStartDate": row.planned_start_date.isoformat() if row.planned_start_date else None,
@@ -82,6 +109,14 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
     occurrences_query = select(TaskOccurrence).where(TaskOccurrence.owner_id == owner_id)
     if scope_ids is not None:
         occurrences_query = occurrences_query.where(TaskOccurrence.node_id.in_(scope_ids))
+    occurrences_query = occurrences_query.where(or_(
+        and_(TaskOccurrence.scheduled_start_at.is_not(None), TaskOccurrence.scheduled_start_at < right,
+             or_(TaskOccurrence.scheduled_end_at.is_(None), TaskOccurrence.scheduled_end_at >= left)),
+        and_(TaskOccurrence.scheduled_date.is_not(None),
+             TaskOccurrence.scheduled_date >= local_start, TaskOccurrence.scheduled_date <= local_end),
+        and_(TaskOccurrence.deadline_at.is_not(None), TaskOccurrence.deadline_at >= left,
+             TaskOccurrence.deadline_at < right),
+    ))
     occurrences = list(await db.scalars(occurrences_query))
     def occurrence_overlaps(item):
         if item.scheduled_date is not None:
@@ -103,7 +138,7 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
                 node_map[node.id] = node
     occurrence_items = [{"id": item.id, "kind": "occurrence", "nodeId": item.node_id,
         "node": ({"id": item.node_id, "type": node_map[item.node_id].node_type,
-            "title": node_map[item.node_id].title} if item.node_id in node_map else None),
+            "title": node_map[item.node_id].title, "breadcrumb": breadcrumb(item.node_id)} if item.node_id in node_map else None),
         "recurrenceRuleId": item.recurrence_rule_id,
         "recurrence": ({"frequency": rule_map[item.recurrence_rule_id].frequency,
             "timezone": rule_map[item.recurrence_rule_id].timezone} if item.recurrence_rule_id in rule_map else None),
