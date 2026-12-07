@@ -1,4 +1,6 @@
 """Planning domain operations shared by HTTP adapters and internal consumers."""
+from datetime import timezone
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,5 +37,9 @@ def merged_schedule_payload(schedule: PlanningSchedule, changes: dict) -> Schedu
         "target_duration_seconds": schedule.target_duration_seconds,
         "timezone": schedule.timezone,
     }
+    for field in ("planned_start_at", "planned_end_at", "deadline_at"):
+        value = candidate[field]
+        if value is not None and value.tzinfo is None:
+            candidate[field] = value.replace(tzinfo=timezone.utc)
     candidate.update({key: value for key, value in changes.items() if key != "status"})
     return ScheduleCreate.model_validate(candidate)
