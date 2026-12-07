@@ -55,7 +55,7 @@ export default function WorkspacePage() {
       await client.invalidateQueries({ queryKey: HIERARCHY_QUERY_KEY });
       setCreateState(null);
       setInitialNode(node);
-      setView(node.type === "life_area" || node.type === "subject" ? "explore" : "explore");
+      setView("explore");
     },
   });
   const assign = useMutation({
