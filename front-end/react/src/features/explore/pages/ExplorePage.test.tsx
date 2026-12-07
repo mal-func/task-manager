@@ -16,6 +16,7 @@ const graph: HierarchyGraph = {
   sessions: [
     { id: "s1", nodeId: "activity", title: "Read paper", startedAt: "2026-10-01T10:00:00Z", endedAt: "2026-10-01T11:00:00Z", accumulatedSeconds: 3600 },
     { id: "s2", nodeId: "activity", title: "Read paper", startedAt: new Date(Date.now() - 10 * 60_000).toISOString(), endedAt: null, createdAt: "2026-01-01", timerState: "active", stateStartedAt: new Date(Date.now() - 10 * 60_000).toISOString(), accumulatedSeconds: 0 },
+    { id: "s3", nodeId: "activity", title: "Read paper", startedAt: "2026-10-02T10:00:00Z", endedAt: null, timerState: "paused", accumulatedSeconds: 1800 },
   ],
 };
 
@@ -27,7 +28,7 @@ describe("ExplorePage", () => {
     expect(screen.getByRole("heading", { name: "Research" })).toBeInTheDocument();
     expect(screen.getByText("Read paper")).toBeInTheDocument();
     expect(screen.getByText(/Actual engagement history/)).toBeInTheDocument();
-    expect(screen.getByText("Time engaged")).toBeInTheDocument();
+    expect(screen.getByText("Gross tracked")).toBeInTheDocument();
   });
 
   it("renders activity context, ongoing duration, and contextual action creation", () => {
@@ -35,7 +36,8 @@ describe("ExplorePage", () => {
     render(<ExplorePage graph={graph} initialNode={graph.nodes[2]} onCreate={onCreate}/>);
     expect(screen.getByText("Where you left off")).toBeInTheDocument();
     expect(screen.getByText("Compare models")).toBeInTheDocument();
-    expect(screen.getByText(/\d+m elapsed/)).toBeInTheDocument();
+    expect(screen.getByText(/\d+m tracked/)).toBeInTheDocument();
+    expect(screen.getByText("Paused · 30m")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Activity summary" })).toHaveTextContent(/1h \d+m/);
     fireEvent.click(screen.getByRole("button", { name: /Add action/i }));
     expect(onCreate).toHaveBeenCalledWith("action", graph.nodes[2]);
