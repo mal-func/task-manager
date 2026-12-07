@@ -180,12 +180,18 @@ async def metrics(start: datetime = Query(alias="from"), end: datetime = Query(a
     return success(await service.get_metrics(db, user, start, end))
 
 @router.post("/sessions/{session_id}/review")
-async def review_session(session_id: str, user: User = Depends(get_current_user),
-    _csrf: None = Depends(require_csrf), db: AsyncSession = Depends(get_db),
-    key: str | None = Header(default=None, alias="Idempotency-Key")):
+async def review_session(
+    session_id: str,
+    inactivity_threshold_seconds: int = Query(default=3600, ge=60, le=604800),
+    user: User = Depends(get_current_user),
+    _csrf: None = Depends(require_csrf),
+    db: AsyncSession = Depends(get_db),
+    key: str | None = Header(default=None, alias="Idempotency-Key"),
+):
     try:
         await service.acknowledge_inactivity_review(
-            db, user, session_id, idempotency_key=key
+            db, user, session_id, idempotency_key=key,
+            inactivity_threshold_seconds=inactivity_threshold_seconds,
         )
     except (LookupError, ValueError) as exc:
         _raise(exc)
