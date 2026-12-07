@@ -1,6 +1,6 @@
 """HTTP adapter for planning schedules and calendar read models."""
-from datetime import datetime, timezone
-from uuid import uuid4
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4\nfrom zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import and_, or_, select
@@ -177,6 +177,8 @@ async def planning_calendar(
     if from_at.tzinfo is None or to_at.tzinfo is None or to_at < from_at:
         raise HTTPException(400, detail=("VALIDATION_ERROR", "from and to must be offset-aware and ordered."))
 
+    from_at = from_at.astimezone(timezone.utc)
+    to_at = to_at.astimezone(timezone.utc)
     instant_window = and_(
         or_(PlanningSchedule.planned_start_at.is_not(None), PlanningSchedule.planned_end_at.is_not(None)),
         or_(PlanningSchedule.planned_start_at.is_(None), PlanningSchedule.planned_start_at <= to_at),
@@ -186,8 +188,8 @@ async def planning_calendar(
     )
     date_window = and_(
         or_(PlanningSchedule.planned_start_date.is_not(None), PlanningSchedule.planned_end_date.is_not(None)),
-        or_(PlanningSchedule.planned_start_date.is_(None), PlanningSchedule.planned_start_date <= to_at.date()),
-        or_(PlanningSchedule.planned_end_date.is_(None), PlanningSchedule.planned_end_date >= from_at.date()),
+        or_(PlanningSchedule.planned_start_date.is_(None), PlanningSchedule.planned_start_date <= to_at.date() + timedelta(days=1)),
+        or_(PlanningSchedule.planned_end_date.is_(None), PlanningSchedule.planned_end_date >= from_at.date() - timedelta(days=1)),
         PlanningSchedule.planned_start_at.is_(None),
         PlanningSchedule.planned_end_at.is_(None),
     )
@@ -197,7 +199,6 @@ async def planning_calendar(
         PlanningSchedule.status == "active",
         or_(instant_window, date_window, deadline_window),
     )
-
     scope_node_ids = None
     if scope_node_id:
         try:
@@ -209,6 +210,31 @@ async def planning_calendar(
     rows = list(await db.scalars(
         query.order_by(PlanningSchedule.planned_start_at, PlanningSchedule.planned_start_date)
     ))
+
+    def overlaps_in_schedule_timezone(item: PlanningSchedule) -> bool:
+        if item.planned_start_date is not None or item.planned_end_date is not None:
+            local_from = from_at.astimezone(ZoneInfo(item.timezone)).date()
+            local_to = to_at.astimezone(ZoneInfo(item.timezone)).date()
+            period_match = (
+                (item.planned_start_date is None or item.planned_start_date <= local_to)
+                and (item.planned_end_date is None or item.planned_end_date >= local_from)
+            )
+        elif item.planned_start_at is not None or item.planned_end_at is not None:
+            start = item.planned_start_at
+            end = item.planned_end_at
+            if start is not None and start.tzinfo is None:
+                start = start.replace(tzinfo=timezone.utc)
+            if end is not None and end.tzinfo is None:
+                end = end.replace(tzinfo=timezone.utc)
+            period_match = (start is None or start <= to_at) and (end is None or end >= from_at)
+        else:
+            period_match = False
+        deadline_match = item.deadline_at is not None and from_at <= (
+            item.deadline_at.replace(tzinfo=timezone.utc) if item.deadline_at.tzinfo is None else item.deadline_at
+        ) <= to_at
+        return period_match or deadline_match
+
+    rows = [row for row in rows if overlaps_in_schedule_timezone(row)]
     unscheduled = []
     if include_unscheduled:
         scheduled_node_ids = select(PlanningSchedule.node_id).where(
