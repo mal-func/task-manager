@@ -202,6 +202,7 @@ async def transition(db: AsyncSession, user: User, session_id: str, action: str,
         event_type = {
             "pause": "session_paused", "resume": "session_resumed",
             "set-mode": "session_mode_changed", "complete": "session_completed",
+            "stop": "session_stopped",
         }.get(action)
         if event_type is None:
             raise ValueError(f"Unknown tracking action: {action}.")
