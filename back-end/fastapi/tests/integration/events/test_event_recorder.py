@@ -4,7 +4,6 @@ import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.database import Base
 import app.models  # noqa: F401 - register shared FK targets
-from app.domains.events.models import DomainEvent
 from app.domains.events.recorder import record_event
 from app.domains.events.queries import entity_history
 from app.models import User
