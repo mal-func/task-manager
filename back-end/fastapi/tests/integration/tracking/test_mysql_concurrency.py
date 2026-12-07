@@ -1,6 +1,6 @@
 import asyncio
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -106,7 +106,8 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests(recorded_dom
                 await db.get(User, user_id)
                 return await service.transition(
                     db, user, duplicate_ids[0], "pause",
-                    at=datetime.now(timezone.utc), idempotency_key="same-pause",
+                    at=datetime.now(timezone.utc) + timedelta(minutes=1),
+                    idempotency_key="same-pause",
                 )
 
         await asyncio.gather(pause_same_session(), pause_same_session())
