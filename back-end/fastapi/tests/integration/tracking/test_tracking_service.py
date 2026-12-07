@@ -218,8 +218,12 @@ async def test_focus_group_membership_add_remove_close_and_event_audit(recorded_
         )
         await service.close_focus_group(db, user, group_id, origin + timedelta(minutes=3))
         projection = await db.get(TrackingSessionState, session_id)
+        all_memberships = list((await db.scalars(select(FocusGroupMembership).where(
+            FocusGroupMembership.session_id == session_id,
+        ))).all())
         assert projection.focus_group_id is None
-        assert all(item.left_at is not None for item in removed[1:] + removed[:1])
+        assert len(all_memberships) == 2
+        assert all(item.left_at is not None for item in all_memberships)
         event_types = [event.event_type for event in recorded_domain_events]
         assert event_types.count("focus_group_members_added") == 2
         assert event_types.count("focus_group_members_removed") == 1
@@ -306,4 +310,63 @@ async def test_inactivity_review_resets_after_state_transition_and_invalid_actio
         assert len(segments) == 2
         assert segments[0].ended_at == review_at + timedelta(minutes=1)
         assert segments[1].ended_at is None
+    await engine.dispose()
+
+
+
+@pytest.mark.asyncio
+async def test_canonical_event_lifecycle_and_idempotency_key_scope(recorded_domain_events):
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = str(uuid4())
+    origin = datetime(2026, 12, 7, 9, tzinfo=timezone.utc)
+    async with factory() as db:
+        user = User(id=user_id, email=f"{user_id}@example.test", name="Events",
+            password_hash="unused")
+        db.add(user)
+        await db.commit()
+        payload = SessionStart(mode="focus")
+        session_id = await service.start_session(
+            db, user, payload, origin, idempotency_key="start-once"
+        )
+        assert await service.start_session(
+            db, user, payload, origin, idempotency_key="start-once"
+        ) == session_id
+        await service.transition(
+            db, user, session_id, "pause", at=origin + timedelta(minutes=10),
+            idempotency_key="pause-once",
+        )
+        # A retry with the same key and operation is a no-op, not a second event.
+        await service.transition(
+            db, user, session_id, "pause", at=origin + timedelta(minutes=11),
+            idempotency_key="pause-once",
+        )
+        with pytest.raises(ValueError, match="Idempotency key"):
+            await service.transition(
+                db, user, session_id, "resume", "focus",
+                at=origin + timedelta(minutes=12), idempotency_key="pause-once",
+            )
+        await service.transition(
+            db, user, session_id, "resume", "focus",
+            at=origin + timedelta(minutes=12), idempotency_key="resume-once",
+        )
+        await service.transition(
+            db, user, session_id, "set-mode", "background",
+            at=origin + timedelta(minutes=15), idempotency_key="mode-once",
+        )
+        await service.transition(
+            db, user, session_id, "stop",
+            at=origin + timedelta(minutes=20), idempotency_key="stop-once",
+        )
+        assert [event.event_type for event in recorded_domain_events] == [
+            "session_started",
+            "session_paused",
+            "session_resumed",
+            "session_mode_changed",
+            "session_stopped",
+        ]
+        projection = await db.get(TrackingSessionState, session_id)
+        assert projection.status == "completed"
     await engine.dispose()
