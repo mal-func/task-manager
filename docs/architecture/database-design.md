@@ -176,6 +176,10 @@ Fields:
 - status: active | paused | ended
 - createdAt
 - updatedAt
+- idempotencyKey (nullable for legacy rows; required for API-created rows)
+- requestHash (SHA-256 of normalized validated request; nullable for legacy rows)
+
+Unique constraint: (ownerId, idempotencyKey).
 
 Store local recurrence semantics and timezone, then derive UTC occurrence instants. Never implement daily recurrence as fixed 24-hour UTC increments.
 
