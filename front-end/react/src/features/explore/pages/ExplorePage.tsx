@@ -13,9 +13,10 @@ export interface ExplorePageProps {
 
 function sessionDuration(session: EngagementRecord): string {
   if (session.timerState === "paused") return "Paused";
-  if (!session.endedAt) return "Open session";
-  const minutes = Math.max(0, Math.round((Date.parse(session.endedAt) - Date.parse(session.startedAt)) / 60_000));
-  return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
+  const end = session.endedAt ? Date.parse(session.endedAt) : Date.now();
+  const minutes = Math.max(0, Math.round((end - Date.parse(session.startedAt)) / 60_000));
+  const duration = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
+  return session.endedAt ? duration : `${duration} elapsed`;
 }
 
 function NetworkView({ nodes, graph, onOpen }: { nodes: HierarchyNode[]; graph: HierarchyGraph; onOpen: (node: HierarchyNode) => void }) {
@@ -63,7 +64,7 @@ function ActivityDetail({ node, graph, onCreate, onBack }: { node: HierarchyNode
     <section><div className="mb-3 flex items-center justify-between"><h2 className="font-[Manrope] text-lg font-bold text-[#354137]">Actions and tasks</h2><button onClick={() => onCreate("action", node)} className="inline-flex items-center gap-1 text-xs font-semibold text-[#71836f]"><Plus size={14}/> Add action</button></div>{actions.length ? <div className="divide-y divide-[#f0f2ee] rounded-xl border border-[#e8ece5] bg-white">{actions.map((action) => <div key={action.id} className="flex items-center justify-between px-4 py-3"><span className="text-sm text-[#3a443b]">{action.title}</span><span className="text-[10px] text-[#92998f]">{String(action.properties.category ?? node.properties.category ?? "Action")}</span></div>)}</div> : <p className="rounded-xl border border-dashed border-[#dce3d9] p-5 text-sm text-[#92998f]">No actions or tasks have been added to this activity.</p>}</section>
     {notes && <section><h2 className="mb-3 font-[Manrope] text-lg font-bold text-[#354137]">Notes and outcomes</h2><p className="rounded-xl border border-[#e8ece5] bg-white p-4 text-sm leading-relaxed text-[#687665]">{notes}</p></section>}
     {resources.length > 0 && <section><h2 className="mb-3 font-[Manrope] text-lg font-bold text-[#354137]">Resources</h2><ul className="space-y-2">{resources.map((resource) => <li key={resource} className="rounded-lg border border-[#e8ece5] bg-white px-4 py-3 text-xs text-[#687665]">{resource}</li>)}</ul></section>}
-    <section><h2 className="mb-3 font-[Manrope] text-lg font-bold text-[#354137]">Engagement history</h2>{sessions.length ? <ol className="divide-y divide-[#f0f2ee] rounded-xl border border-[#e8ece5] bg-white">{sessions.map((session) => <li key={session.id} className="px-4 py-3"><strong className="block text-sm text-[#3a443b]">{new Date(session.startedAt).toLocaleString()}</strong><span className="mt-1 block text-xs text-[#92998f]">{session.endedAt ? sessionDuration(session) : "Session still open"}</span>{session.notes && <p className="mt-2 text-xs text-[#727d70]">{session.notes}</p>}</li>)}</ol> : <p className="rounded-xl border border-dashed border-[#dce3d9] p-5 text-sm text-[#92998f]">No sessions recorded yet.</p>}</section>
+    <section><h2 className="mb-3 font-[Manrope] text-lg font-bold text-[#354137]">Engagement history</h2>{sessions.length ? <ol className="divide-y divide-[#f0f2ee] rounded-xl border border-[#e8ece5] bg-white">{sessions.map((session) => <li key={session.id} className="px-4 py-3"><strong className="block text-sm text-[#3a443b]">{new Date(session.startedAt).toLocaleString()}</strong><span className="mt-1 block text-xs text-[#92998f]">{sessionDuration(session)}</span>{session.notes && <p className="mt-2 text-xs text-[#727d70]">{session.notes}</p>}</li>)}</ol> : <p className="rounded-xl border border-dashed border-[#dce3d9] p-5 text-sm text-[#92998f]">No sessions recorded yet.</p>}</section>
     {related.length > 0 && <section><h2 className="mb-3 font-[Manrope] text-lg font-bold text-[#354137]">Connected elsewhere</h2><div className="flex flex-wrap gap-2">{related.map((item) => <span key={item.id} className="rounded-full border border-[#e3e9df] bg-white px-3 py-1.5 text-xs text-[#687665]">{item.title}</span>)}</div></section>}
     <span className="sr-only">{ids.size} descendants</span>
   </div>;
