@@ -197,7 +197,14 @@ async def test_focus_group_membership_add_remove_close_and_event_audit(recorded_
             db, user, SessionStart(mode="focus", node_id=node_id), origin
         )
 
-        await service.change_group_membership(db, user, group_id, [session_id], True, origin)
+        await service.change_group_membership(
+            db, user, group_id, [session_id], True, origin,
+            idempotency_key="member-add-once",
+        )
+        await service.change_group_membership(
+            db, user, group_id, [session_id], True, origin,
+            idempotency_key="member-add-once",
+        )
         await service.change_group_membership(db, user, group_id, [session_id], True, origin)
         active = list((await db.scalars(select(FocusGroupMembership).where(
             FocusGroupMembership.session_id == session_id,
@@ -206,7 +213,8 @@ async def test_focus_group_membership_add_remove_close_and_event_audit(recorded_
         assert len(active) == 1
 
         await service.change_group_membership(
-            db, user, group_id, [session_id], False, origin + timedelta(minutes=1)
+            db, user, group_id, [session_id], False, origin + timedelta(minutes=1),
+            idempotency_key="member-remove-once",
         )
         removed = list((await db.scalars(select(FocusGroupMembership).where(
             FocusGroupMembership.session_id == session_id,
@@ -214,7 +222,8 @@ async def test_focus_group_membership_add_remove_close_and_event_audit(recorded_
         assert removed[0].left_at == origin + timedelta(minutes=1)
 
         await service.change_group_membership(
-            db, user, group_id, [session_id], True, origin + timedelta(minutes=2)
+            db, user, group_id, [session_id], True, origin + timedelta(minutes=2),
+            idempotency_key="member-readd-once",
         )
         await service.close_focus_group(db, user, group_id, origin + timedelta(minutes=3))
         projection = await db.get(TrackingSessionState, session_id)
