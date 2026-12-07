@@ -11,7 +11,7 @@ import { ReminderCenter } from "../reminders/ReminderCenter";
 import { timelineApi } from "../timeline/api/timelineApi";
 import { TimelineView } from "../timeline/TimelineView";
 import { trackingApi } from "./api/trackingApi";
-import type { Reminder,RecurrenceRule,Schedule,TrackingSession } from "./contracts";
+import type { Reminder,Schedule,TrackingSession } from "./contracts";
 import { elapsedSeconds,formatDuration } from "./model";
 import "./planning-tracking.css";
 type Tab="focus"|"planning"|"timeline"|"reminders";
