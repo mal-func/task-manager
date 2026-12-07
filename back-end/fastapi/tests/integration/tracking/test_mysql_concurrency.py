@@ -68,11 +68,14 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests():
         service._lock_user = observed_lock_user
         user = SimpleNamespace(id=user_id)
 
-        async def request(title):
+        async def request(title, read_existing_state=False):
             async with factory() as db:
                 # Match get_current_user: authentication performs a normal read
                 # before the tracking service takes its user-level row lock.
                 await db.get(User, user_id)
+                if read_existing_state:
+                    # Also exercise a stale identity-map copy under REPEATABLE READ.
+                    await db.get(UserTrackingState, user_id)
                 return await service.start_session(
                     db,
                     user,
@@ -80,10 +83,15 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests():
                     datetime.now(timezone.utc),
                 )
 
-        session_ids = await asyncio.gather(
+        first_sessions = await asyncio.gather(
             request("Concurrent request A"),
             request("Concurrent request B"),
         )
+        second_sessions = await asyncio.gather(
+            request("Concurrent request C", read_existing_state=True),
+            request("Concurrent request D", read_existing_state=True),
+        )
+        session_ids = first_sessions + second_sessions
 
         async with factory() as db:
             state_count = await db.scalar(
@@ -103,12 +111,12 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests():
             )
             state = await db.get(UserTrackingState, user_id)
 
-        assert len(set(session_ids)) == 2
+        assert len(set(session_ids)) == 4
         assert state_count == 1
-        assert session_count == 2
-        assert projection_count == 2
+        assert session_count == 4
+        assert projection_count == 4
         assert state is not None
-        assert state.revision == 2
+        assert state.revision == 4
         assert max_critical_sections == 1
     finally:
         service._lock_user = original_lock_user
