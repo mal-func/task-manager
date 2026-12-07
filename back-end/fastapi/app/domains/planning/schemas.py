@@ -46,10 +46,10 @@ class ScheduleCreate(APIModel):
             raise ValueError("plannedEndAt cannot precede plannedStartAt")
         if self.planned_start_date and self.planned_end_date and self.planned_end_date < self.planned_start_date:
             raise ValueError("plannedEndDate cannot precede plannedStartDate")
-        if self.planned_start_date and self.planned_end_at and self.planned_end_date is None:
-            raise ValueError("date-only start cannot be paired with a datetime end")
-        if self.planned_start_at and self.planned_end_date and self.planned_end_at is None:
-            raise ValueError("datetime start cannot be paired with a date-only end")
+        has_date_boundaries = self.planned_start_date is not None or self.planned_end_date is not None
+        has_instant_boundaries = self.planned_start_at is not None or self.planned_end_at is not None
+        if has_date_boundaries and has_instant_boundaries:
+            raise ValueError("Use either date-only boundaries or UTC instants, not both")
         for field in ("planned_start_at", "planned_end_at", "deadline_at"):
             value = getattr(self, field)
             if value is not None:
