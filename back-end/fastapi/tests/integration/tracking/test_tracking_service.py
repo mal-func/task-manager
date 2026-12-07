@@ -97,17 +97,23 @@ async def test_historical_correction_is_append_only_and_replaces_derived_duratio
                 ended_at=origin + timedelta(minutes=12))])
         await service.correct_session(db, user, session_id, payload,
             origin + timedelta(hours=1))
+        revised_payload = SessionCorrection(reason="Second correction",
+            segments=[HistoricalSegment(mode="focus", started_at=origin,
+                ended_at=origin + timedelta(minutes=8))])
+        await service.correct_session(
+            db, user, session_id, revised_payload, origin + timedelta(hours=1, minutes=10)
+        )
         after = list((await db.scalars(select(TrackingSegment).where(
             TrackingSegment.session_id == session_id))).all())
         corrections = list((await db.scalars(select(TrackingCorrection).where(
             TrackingCorrection.session_id == session_id))).all())
         metrics = await service.get_metrics(db, user, origin, origin + timedelta(hours=1))
         assert len(before) == len(after) == 1
-        assert len(corrections) == 1
-        assert any(event.event_type == "session_corrected" for event in recorded_domain_events)
-        assert metrics["focusSeconds"] == 12 * 60
+        assert len(corrections) == 2
+        assert sum(event.event_type == "session_corrected" for event in recorded_domain_events) == 2
+        assert metrics["focusSeconds"] == 8 * 60
         assert metrics["backgroundSeconds"] == 15 * 60
-        assert metrics["grossTrackedSeconds"] == 27 * 60
+        assert metrics["grossTrackedSeconds"] == 23 * 60
         assert metrics["uniqueElapsedSeconds"] == 20 * 60
         assert metrics["unassignedSeconds"] == 40 * 60
         assert metrics["unassignedIntervals"] == [{
