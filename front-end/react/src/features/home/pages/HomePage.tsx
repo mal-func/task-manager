@@ -1,5 +1,5 @@
 import { ArrowRight, Compass, Clock3, Layers3, Sparkles } from "lucide-react";
-import type { HierarchyGraph, HierarchyNode } from "@/features/hierarchy/types";
+import type { EngagementRecord, HierarchyGraph, HierarchyNode } from "@/features/hierarchy/types";
 import { childrenOf, descendantsOf, latestEngagements, lifeAreas } from "@/features/hierarchy/model";
 
 function durationLabel(seconds: number): string {
@@ -7,12 +7,16 @@ function durationLabel(seconds: number): string {
   return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
 }
 
+function elapsedSeconds(session: EngagementRecord, now: number): number {
+  const end = session.endedAt ? Date.parse(session.endedAt) : session.timerState === "paused" ? Date.parse(session.startedAt) : now;
+  return Math.max(0, (end - Date.parse(session.startedAt)) / 1000);
+}
+
 function areaUsage(area: HierarchyNode, graph: HierarchyGraph) {
   const ids = descendantsOf(area.id, graph.relationships);
   const sessions = graph.sessions.filter((session) => session.nodeId && ids.has(session.nodeId));
-  const seconds = sessions.reduce((total, session) => total + Math.max(0, session.endedAt
-    ? (Date.parse(session.endedAt) - Date.parse(session.startedAt)) / 1000
-    : 0), 0);
+  const now = Date.now();
+  const seconds = sessions.reduce((total, session) => total + elapsedSeconds(session, now), 0);
   return { sessions: sessions.length, seconds, latest: sessions.reduce((max, item) => Math.max(max, Date.parse(item.startedAt)), 0) };
 }
 
@@ -95,7 +99,7 @@ export default function HomePage({ graph, onExplore, onCreate }: HomePageProps) 
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eff3ed] text-[#60775f]"><Compass size={18}/></span>
             <span className="min-w-0 flex-1"><strong className="block text-sm font-semibold text-[#3a443b]">{area.title}</strong><span className="mt-1 block truncate text-xs text-[#92998f]">{area.description || `${children.length} direct items`}</span></span>
             <span className="hidden text-right sm:block"><strong className="block text-sm font-semibold text-[#596657]">{usage.sessions} sessions · {durationLabel(usage.seconds)}</strong><span className="text-[10px] text-[#92998f]">{relativeTime(usage.latest)}</span></span>
-            <ArrowRight size={16} className="text-[#a3ab9f]"/>
+            <ArrowRight size={16} className="text-[#a3ab9f}"/>
           </button>)}
         </div> : <div className="rounded-xl border border-dashed border-[#dce3d9] bg-white p-7 text-center"><p className="text-sm text-[#899187]">Start with a broad area such as Research, Health, Software or Leisure.</p><button onClick={() => onCreate("life_area")} className="mt-3 rounded-lg bg-[#506b59] px-4 py-2 text-xs font-semibold text-white">Create your first life area</button></div>}
       </section>
@@ -107,7 +111,8 @@ export default function HomePage({ graph, onExplore, onCreate }: HomePageProps) 
             const node = graph.nodes.find((item) => item.id === session.nodeId);
             return <div key={session.id} className="flex items-start gap-3 px-4 py-3.5">
               <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#8aa18a]"/>
-              <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-[#3a443b]">{node?.title ?? session.title}</p><p className="mt-1 text-xs text-[#92998f]">{new Date(session.startedAt).toLocaleString()} {session.timerState === "paused" ? "· paused" : session.timerState === "active" ? "· active" : session.endedAt ? "· completed" : ""}</p>{session.notes && <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#727d70]">{session.notes}</p>}</div>
+              <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-[#3a443b]">{node?.title ?? session.title}</p><p className="mt-1 text-xs text-[#92998f]">{new Date(session.startedAt).toLocaleString()} {session.timerState === "paused" ? "· paused" : session.timerState === "active" || !session.endedAt ? "· active" : "· completed"}</p>{session.notes && <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#727d70]">{session.notes}</p>}</div>
+              {!session.endedAt && session.timerState !== "paused" && <span className="shrink-0 text-xs font-medium text-[#71836f]">{durationLabel(elapsedSeconds(session, Date.now()))} elapsed</span>}
             </div>;
           }) : <p className="p-5 text-sm text-[#92998f]">No engagement history recorded yet.</p>}
         </div>
