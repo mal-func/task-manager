@@ -167,3 +167,17 @@ Agent 0 owns final route composition. The current `protectedRoutes.tsx` builds r
 - [ ] Browser-test reload, tab suspension, offline/online recovery and concurrent sessions.
 - [ ] Agent 0 registers the workspace route and coordinates navigation with Agent 5.
 - [ ] Keep actual tracking timeline and planned chronology separate end-to-end.
+
+## 10. Additional focus-group UI constraints found during cross-check
+
+The tracking service enforces that only sessions whose current status is `focus` can join a focus group. It also removes a session's current group membership when that session changes away from Focus (including pause). The current FocusGroupPanel still renders an "Add to focus group" action for paused sessions; that action must be hidden or disabled for Paused rows.
+
+The current workspace start callback attaches the current focusGroupId for both Focus and Background starts. The backend rejects a Background session with a focusGroupId. Pass the current group only for Focus starts.
+
+The current `/tracking/state` response's `currentFocusGroup` only contains `id` and `title`, not `sessionIds`. FocusGroupPanel uses `sessionIds` to decide whether to show Add or Remove membership actions. Agent 0 should either extend the state/current-group response with current member IDs or have the adapter fetch the current group membership from a suitable endpoint before rendering controls.
+
+Paused sessions are correctly represented as a distinct state, but the current state payload does not include segment history, and the UI does not show their accumulated duration. The tracking history/metrics contract should supply that duration if the paused row is expected to display it.
+
+Completed is a terminal backend state and is intentionally excluded from `/tracking/state`. The current workspace therefore does not render completed sessions; use `GET /tracking/sessions?status=completed` for historical completed-session presentation. The current `elapsedSeconds` helper returns zero for completed sessions, so it must not be reused to render their historical duration without a segment-aware history response.
+
+These are concrete compatibility issues surfaced by comparing the UI controls with the tracking service transition/membership rules. They should be handled as integration corrections before the UI is enabled against the live API.
