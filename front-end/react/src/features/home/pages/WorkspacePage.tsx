@@ -73,7 +73,8 @@ export default function WorkspacePage() {
     return <div className="mx-auto max-w-xl p-10 text-center"><h1 className="font-[Manrope] text-xl font-bold text-[#354137]">{permissionDenied ? "You don't have access to this workspace" : "Couldn't load your memory"}</h1><p className="mt-2 text-sm text-[#92998f]">{permissionDenied ? "Your account does not have permission to read these records. Ask an administrator to review your access." : "Your records are unchanged. Try loading them again."}</p>{!permissionDenied && <button onClick={() => query.refetch()} className="mt-4 rounded-lg bg-[#506b59] px-4 py-2 text-xs font-semibold text-white">Retry</button>}</div>;
   }
 
-  function openNode(node: HierarchyNode) { const target = ["action", "task"].includes(node.type) ? graph.nodes.find((candidate) => candidate.type === "activity" && graph.relationships.some((edge) => edge.type === "part of" && edge.sourceId === node.id && edge.targetId === candidate.id)) ?? node : node; setInitialNode(target); setView("explore"); }
+  const currentGraph = graph;
+  function openNode(node: HierarchyNode) { const target = ["action", "task"].includes(node.type) ? currentGraph.nodes.find((candidate) => candidate.type === "activity" && currentGraph.relationships.some((edge) => edge.type === "part of" && edge.sourceId === node.id && edge.targetId === candidate.id)) ?? node : node; setInitialNode(target); setView("explore"); }
   const nav = [{ id: "home" as const, label: "Home", icon: Home }, { id: "explore" as const, label: "Explore", icon: Compass }, { id: "inbox" as const, label: "Inbox", icon: Inbox }];
   return <div className="min-h-[calc(100vh-4rem)] bg-[#f8f9f6] text-[#303a32]">
     <header className="sticky top-16 z-20 border-b border-[#e9ece6] bg-white/95 px-5 py-3 backdrop-blur sm:px-8">
