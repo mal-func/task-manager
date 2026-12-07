@@ -57,3 +57,11 @@ def test_unassigned_intervals_are_reconstructable_and_do_not_exclude_concurrent_
         (T0, T0 + timedelta(minutes=10)),
         (T0 + timedelta(minutes=30), T0 + timedelta(minutes=40)),
     ]
+
+
+def test_multiple_background_sessions_are_grossly_summed_but_unique_time_is_not():
+    values = [segment("background", 0, 45), segment("background", 15, 60)]
+    metrics = duration_metrics(values, T0, T0 + timedelta(hours=1), T0)
+    assert metrics["backgroundSeconds"] == 90 * 60
+    assert metrics["grossTrackedSeconds"] == 90 * 60
+    assert metrics["uniqueElapsedSeconds"] == 60 * 60
