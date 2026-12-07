@@ -29,6 +29,8 @@ describe("ExplorePage", () => {
     expect(screen.getByText("Read paper")).toBeInTheDocument();
     expect(screen.getByText(/Actual engagement history/)).toBeInTheDocument();
     expect(screen.getByText("Gross tracked")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("Search within Research…"), { target: { value: "paper" } });
+    expect(screen.getByText("Research / Memory / Read paper")).toBeInTheDocument();
   });
 
   it("renders activity context, ongoing duration, and contextual action creation", () => {
@@ -47,6 +49,7 @@ describe("ExplorePage", () => {
     render(<ExplorePage graph={graph} initialNode={graph.nodes[0]} onCreate={vi.fn()}/>);
     fireEvent.click(screen.getByRole("button", { name: /Network/i }));
     expect(screen.getByText(/Connection view/)).toBeInTheDocument();
+    expect(screen.getByText("Read paper")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
   });
 });
