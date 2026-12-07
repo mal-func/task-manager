@@ -1,11 +1,14 @@
 """HTTP adapter for planning schedules and calendar read models."""
 from datetime import datetime, timedelta, timezone
+import hashlib
+import json
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import IntegrityError
 
 from app.database import get_db
 from app.dependencies import get_current_user, require_csrf
@@ -49,6 +52,7 @@ def schedule_data(item: PlanningSchedule) -> dict:
         "status": item.status,
         "createdAt": iso(item.created_at),
         "updatedAt": iso(item.updated_at),
+        "idempotencyKey": item.idempotency_key,
     }
 
 
@@ -96,26 +100,50 @@ async def list_schedules(
 @router.post("/schedules")
 async def create_schedule(
     payload: ScheduleCreate,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=128),
     user: User = Depends(get_current_user),
     _csrf: None = Depends(require_csrf),
     db: AsyncSession = Depends(get_db),
 ):
-    try:
-        await get_schedulable_node(db, user.id, payload.node_id)
-    except LookupError as exc:
-        raise HTTPException(404, detail=("NOT_FOUND", str(exc))) from None
-    except ValueError as exc:
-        raise HTTPException(400, detail=("INVALID_SCHEDULE_TARGET", str(exc))) from None
+    if payload.schedule_kind != "availability":
+        try:
+            await get_schedulable_node(db, user.id, payload.node_id)
+        except LookupError as exc:
+            raise HTTPException(404, detail=("NOT_FOUND", str(exc))) from None
+        except ValueError as exc:
+            raise HTTPException(400, detail=("INVALID_SCHEDULE_TARGET", str(exc))) from None
+
+    normalized = json.dumps(payload.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+    request_hash = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    existing = await db.scalar(select(PlanningSchedule).where(
+        PlanningSchedule.owner_id == user.id,
+        PlanningSchedule.idempotency_key == idempotency_key,
+    ))
+    if existing is not None:
+        if existing.request_hash != request_hash:
+            raise HTTPException(409, detail=("IDEMPOTENCY_KEY_REUSED", "Idempotency-Key was already used with a different request."))
+        return success({"schedule": schedule_data(existing)})
+
     now = utc_now()
     item = PlanningSchedule(
-        id=str(uuid4()),
-        owner_id=user.id,
-        **payload.model_dump(),
-        created_at=now,
-        updated_at=now,
+        id=str(uuid4()), owner_id=user.id, **payload.model_dump(),
+        idempotency_key=idempotency_key, request_hash=request_hash,
+        created_at=now, updated_at=now,
     )
     db.add(item)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        existing = await db.scalar(select(PlanningSchedule).where(
+            PlanningSchedule.owner_id == user.id,
+            PlanningSchedule.idempotency_key == idempotency_key,
+        ))
+        if existing is None:
+            raise
+        if existing.request_hash != request_hash:
+            raise HTTPException(409, detail=("IDEMPOTENCY_KEY_REUSED", "Idempotency-Key was already used with a different request."))
+        return success({"schedule": schedule_data(existing)})
     await db.refresh(item)
     return success({"schedule": schedule_data(item)}, status_code=201)
 
@@ -206,7 +234,7 @@ async def planning_calendar(
             scope_node_ids = await get_scope_node_ids(db, user.id, scope_node_id)
         except LookupError as exc:
             raise HTTPException(404, detail=("NOT_FOUND", str(exc))) from None
-        query = query.where(PlanningSchedule.node_id.in_(scope_node_ids))
+        query = query.where(or_(PlanningSchedule.node_id.in_(scope_node_ids), PlanningSchedule.schedule_kind == "availability"))
 
     rows = list(await db.scalars(
         query.order_by(PlanningSchedule.planned_start_at, PlanningSchedule.planned_start_date)
@@ -241,6 +269,7 @@ async def planning_calendar(
         scheduled_node_ids = select(PlanningSchedule.node_id).where(
             PlanningSchedule.owner_id == user.id,
             PlanningSchedule.status == "active",
+            PlanningSchedule.node_id.is_not(None),
         )
         nodes_query = select(MemoryNode).where(
             MemoryNode.owner_id == user.id,
