@@ -40,6 +40,7 @@ async def _lock_user(db: AsyncSession, user_id: str, now: datetime) -> UserTrack
         select(UserTrackingState)
         .where(UserTrackingState.user_id == user_id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if state is None:
         state = UserTrackingState(user_id=user_id, tracking_started_at=None, revision=0)
