@@ -336,3 +336,15 @@ async def get_metrics(db: AsyncSession, user: User, start: datetime, end: dateti
     state = await db.get(UserTrackingState, user.id)
     return duration_metrics(segments, start, end,
         state.tracking_started_at if state else None)
+
+async def acknowledge_inactivity_review(db: AsyncSession, user: User, session_id: str, at=None):
+    at = utc(at or now_utc())
+    async with _transaction(db):
+        state = await _lock_user(db, user.id, at)
+        _, projection = await _owned_session(db, user.id, session_id)
+        if projection.status not in ACTIVE_MODES:
+            raise ValueError("Only running sessions can be reviewed.")
+        projection.inactivity_reviewed_at = at
+        projection.revision += 1
+        await _event(db, user.id, "session_inactivity_reviewed", session_id, at, session_id)
+        state.revision += 1
