@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.database import Base
@@ -40,6 +40,8 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests():
 
         factory = async_sessionmaker(engine, expire_on_commit=False)
         async with factory() as db:
+            isolation = await db.scalar(text("SELECT @@transaction_isolation"))
+            assert isolation.upper().replace("_", "-") == "REPEATABLE-READ"
             db.add(
                 User(
                     id=user_id,
