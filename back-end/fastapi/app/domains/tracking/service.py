@@ -157,7 +157,7 @@ async def transition(db: AsyncSession, user: User, session_id: str, action: str,
         projection.revision += 1
         if next_status == "completed":
             session.ended_at = at
-        if action in {"pause", "complete"}:
+        if next_status != "focus":
             memberships = await db.scalars(select(FocusGroupMembership).where(
                 FocusGroupMembership.owner_id == user.id,
                 FocusGroupMembership.session_id == session.id,
