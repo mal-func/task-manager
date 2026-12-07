@@ -12,7 +12,8 @@ export interface ExplorePageProps {
 }
 
 function sessionDuration(session: EngagementRecord): string {
-  if (!session.endedAt) return "In progress";
+  if (session.timerState === "paused") return "Paused";
+  if (!session.endedAt) return "Open session";
   const minutes = Math.max(0, Math.round((Date.parse(session.endedAt) - Date.parse(session.startedAt)) / 60_000));
   return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
 }
