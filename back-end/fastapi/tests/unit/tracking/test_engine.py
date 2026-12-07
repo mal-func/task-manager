@@ -1,0 +1,49 @@
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+import pytest
+from app.domains.tracking.engine import duration_metrics, merge_intervals, validate_transition
+
+T0 = datetime(2026, 12, 7, 9, tzinfo=timezone.utc)
+
+def segment(mode, start, end):
+    return SimpleNamespace(mode=mode, started_at=T0 + timedelta(minutes=start),
+        ended_at=T0 + timedelta(minutes=end) if end is not None else None)
+
+def test_multiple_focus_sessions_are_counted_gross_but_union_once():
+    values = [segment("focus", 0, 60), segment("focus", 0, 60),
+        segment("background", 15, 45)]
+    metrics = duration_metrics(values, T0, T0 + timedelta(hours=1), T0)
+    assert metrics == {"focusSeconds": 7200, "backgroundSeconds": 1800,
+        "grossTrackedSeconds": 9000, "uniqueElapsedSeconds": 3600, "unassignedSeconds": 0}
+
+def test_unassigned_is_uncovered_elapsed_not_a_timer():
+    values = [segment("focus", 10, 20), segment("background", 30, 50)]
+    metrics = duration_metrics(values, T0, T0 + timedelta(hours=1), T0)
+    assert metrics["unassignedSeconds"] == 2400
+    assert metrics["uniqueElapsedSeconds"] == 1800
+
+def test_paused_and_completed_do_not_contribute_segments():
+    values = [segment("focus", 0, 10), segment("background", 20, 30)]
+    metrics = duration_metrics(values, T0, T0 + timedelta(hours=1), T0)
+    assert metrics["grossTrackedSeconds"] == 1200
+
+@pytest.mark.parametrize(("status", "action", "mode", "expected"), [
+    ("focus", "pause", None, "paused"), ("background", "pause", None, "paused"),
+    ("paused", "resume", "focus", "focus"), ("paused", "resume", "background", "background"),
+    ("focus", "set-mode", "background", "background"),
+    ("background", "set-mode", "focus", "focus"), ("paused", "complete", None, "completed"),
+])
+def test_explicit_state_transitions(status, action, mode, expected):
+    assert validate_transition(status, action, mode) == expected
+
+def test_completed_session_cannot_resume_or_pause():
+    with pytest.raises(ValueError):
+        validate_transition("completed", "resume", "focus")
+    with pytest.raises(ValueError):
+        validate_transition("completed", "pause")
+
+def test_union_merges_touching_and_overlapping_intervals():
+    assert merge_intervals([(T0, T0 + timedelta(minutes=10)),
+        (T0 + timedelta(minutes=5), T0 + timedelta(minutes=20)),
+        (T0 + timedelta(minutes=20), T0 + timedelta(minutes=30))]) == [
+            (T0, T0 + timedelta(minutes=30))]
