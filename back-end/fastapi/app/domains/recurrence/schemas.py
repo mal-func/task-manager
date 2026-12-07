@@ -32,6 +32,8 @@ class RecurrenceRuleCreate(APIModel):
     def reject_timezone_in_time(cls, value):
         if value is not None and value.tzinfo is not None:
             raise ValueError("localTime must be a wall-clock time without a timezone")
+        if value is not None and value.microsecond:
+            raise ValueError("localTime precision is limited to whole seconds")
         return value
 
     @model_validator(mode="after")
@@ -70,6 +72,8 @@ class RecurrenceRulePatch(APIModel):
     def reject_timezone_in_patch_time(cls, value):
         if value is not None and value.tzinfo is not None:
             raise ValueError("localTime must be a wall-clock time without a timezone")
+        if value is not None and value.microsecond:
+            raise ValueError("localTime precision is limited to whole seconds")
         return value
 
     @model_validator(mode="after")
