@@ -186,3 +186,10 @@ async def test_occurrence_materialization_is_idempotent():
         count = await db.scalar(select(func.count()).select_from(TaskOccurrence))
         assert count == 3
     await engine.dispose()
+
+
+def test_occurrence_patch_normalizes_offset_to_utc():
+    patch = OccurrencePatch.model_validate({
+        "scheduledStartAt": "2026-01-01T09:00:00+05:30"
+    })
+    assert patch.scheduled_start_at == datetime(2026, 1, 1, 3, 30, tzinfo=timezone.utc)
