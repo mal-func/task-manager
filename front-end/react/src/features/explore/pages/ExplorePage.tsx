@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, ChevronRight, Network, Plus, Search, ZoomIn, ZoomOut } from "lucide-react";
 import type { EngagementRecord, HierarchyGraph, HierarchyNode } from "@/features/hierarchy/types";
-import { ACTION_TYPES, SECOND_LEVEL_TYPES, breadcrumbFor, childrenOf, descendantsOf, parentOf, searchNodes } from "@/features/hierarchy/model";
+import { ACTION_TYPES, breadcrumbFor, childrenOf, descendantsOf, parentOf, searchNodes } from "@/features/hierarchy/model";
 
 type ViewMode = "chronological" | "network";
 export interface ExplorePageProps {
@@ -116,9 +116,7 @@ export default function ExplorePage({ graph, initialNode = null, onCreate, onOpe
   const scopedChildren = useMemo(() => query.trim() && current ? searchNodes(graph, query, current.id).filter((node) => node.id !== current.id) : children.filter((node) => (node.title + " " + (node.description ?? "")).toLowerCase().includes(query.toLowerCase())), [children, current, graph, query]);
   const activity = current?.type === "activity" ? current : null;
   const record = current && !["life_area", "subject", "pursuit", "project", "activity"].includes(current.type) ? current : null;
-  const subjects = scopedChildren.filter((node) => SECOND_LEVEL_TYPES.has(node.type) && node.type !== "activity");
-  const directActivities = scopedChildren.filter((node) => node.type === "activity");
-  const currentDescendants = current ? descendantsOf(current.id, graph.relationships) : new Set<string>();
+   const currentDescendants = current ? descendantsOf(current.id, graph.relationships) : new Set<string>();
   const networkNodes = current
     ? (query.trim() ? scopedChildren : nodes.filter((node) => currentDescendants.has(node.id) && node.id !== current.id))
     : [];
