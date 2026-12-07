@@ -178,7 +178,7 @@ async def review_session(session_id: str, user: User = Depends(get_current_user)
 @router.post("/sessions/{session_id}/stop")
 async def stop(session_id: str, user: User = Depends(get_current_user), _csrf: None = Depends(require_csrf),
     db: AsyncSession = Depends(get_db), key: str | None = Header(default=None, alias="Idempotency-Key")):
-    return await _transition(session_id, "complete", None, user, db, key)
+    return await _transition(session_id, "stop", None, user, db, key)
 
 @router.get("/focus-groups/current")
 async def current_group(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
