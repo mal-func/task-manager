@@ -88,7 +88,7 @@ async def test_historical_correction_is_append_only_and_replaces_derived_duratio
         metrics = await service.get_metrics(db, user, origin, origin + timedelta(hours=1))
         assert len(before) == len(after) == 1
         assert len(corrections) == 1
-        assert any(event["event_type"] == "session_corrected" for event in recorded_domain_events)
+        assert any(event.event_type == "session_corrected" for event in recorded_domain_events)
         assert metrics["focusSeconds"] == 12 * 60
         assert metrics["backgroundSeconds"] == 15 * 60
         assert metrics["grossTrackedSeconds"] == 27 * 60
