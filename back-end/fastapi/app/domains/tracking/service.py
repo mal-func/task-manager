@@ -37,6 +37,9 @@ async def _lock_user(db: AsyncSession, user_id: str, now: datetime) -> UserTrack
         state = UserTrackingState(user_id=user_id, tracking_started_at=None, revision=0)
         db.add(state)
         await db.flush()
+    # Lock the dedicated state row for the duration of the transition transaction.
+    await db.scalar(select(UserTrackingState).where(
+        UserTrackingState.user_id == user_id).with_for_update())
     return state
 
 
