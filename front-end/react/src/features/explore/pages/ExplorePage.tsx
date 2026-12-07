@@ -69,6 +69,19 @@ function ActivityDetail({ node, graph, onCreate, onBack }: { node: HierarchyNode
   </div>;
 }
 
+function RecordDetail({ node, graph, onBack }: { node: HierarchyNode; graph: HierarchyGraph; onBack: () => void }) {
+  const breadcrumb = breadcrumbFor(node, graph);
+  const related = graph.relationships.filter((edge) => edge.sourceId === node.id || edge.targetId === node.id)
+    .map((edge) => ({ edge, node: graph.nodes.find((item) => item.id === (edge.sourceId === node.id ? edge.targetId : edge.sourceId)) }))
+    .filter((item): item is { edge: typeof graph.relationships[number]; node: HierarchyNode } => Boolean(item.node));
+  return <div className="mx-auto max-w-5xl space-y-5 px-5 py-8 sm:px-8">
+    <button onClick={onBack} className="inline-flex items-center gap-2 text-xs font-semibold text-[#71836f]"><ArrowLeft size={14}/> Back to inbox</button>
+    <header><div className="flex flex-wrap items-center gap-2 text-[10px] text-[#92998f]">{breadcrumb.map((part, index) => <span key={part.id} className="inline-flex items-center gap-2">{index > 0 && <ChevronRight size={11}/>} {part.title}</span>)}</div><p className="mt-4 text-[10px] font-bold uppercase tracking-[.15em] text-[#899b85]">{node.type.replace("_", " ")}</p><h1 className="mt-1 font-[Manrope] text-3xl font-bold text-[#303a32]">{node.title}</h1>{node.description && <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#899187]">{node.description}</p>}</header>
+    {typeof node.properties.notes === "string" && node.properties.notes && <section><h2 className="mb-2 font-[Manrope] text-lg font-bold text-[#354137]">Notes</h2><p className="rounded-xl border border-[#e8ece5] bg-white p-4 text-sm leading-relaxed text-[#687665]">{node.properties.notes}</p></section>}
+    {related.length > 0 && <section><h2 className="mb-2 font-[Manrope] text-lg font-bold text-[#354137]">Relationships</h2><ul className="divide-y divide-[#f0f2ee] rounded-xl border border-[#e8ece5] bg-white">{related.map(({ edge, node: item }) => <li key={edge.id} className="flex items-center justify-between px-4 py-3"><span className="text-sm text-[#354137]">{item.title}</span><span className="text-[10px] text-[#92998f]">{edge.type}</span></li>)}</ul></section>}
+  </div>;
+}
+
 export default function ExplorePage({ graph, initialNode = null, onCreate, onOpenNode }: ExplorePageProps) {
   const [currentId, setCurrentId] = useState<string | null>(initialNode?.id ?? null);
   const [mode, setMode] = useState<ViewMode>("chronological");
@@ -79,6 +92,7 @@ export default function ExplorePage({ graph, initialNode = null, onCreate, onOpe
   const children = current ? childrenOf(current.id, graph.relationships, nodes) : roots;
   const scopedChildren = useMemo(() => query.trim() && current ? searchNodes(graph, query, current.id).filter((node) => node.id !== current.id) : children.filter((node) => (node.title + " " + (node.description ?? "")).toLowerCase().includes(query.toLowerCase())), [children, current, graph, query]);
   const activity = current?.type === "activity" ? current : null;
+  const record = current && !["life_area", "subject", "pursuit", "project", "activity"].includes(current.type) ? current : null;
   const subjects = scopedChildren.filter((node) => SECOND_LEVEL_TYPES.has(node.type) && node.type !== "activity");
   const directActivities = scopedChildren.filter((node) => node.type === "activity");
   const sessions = current ? graph.sessions.filter((session) => session.nodeId && descendantsOf(current.id, graph.relationships).has(session.nodeId)) : graph.sessions;
@@ -89,6 +103,7 @@ export default function ExplorePage({ graph, initialNode = null, onCreate, onOpe
   }
 
   if (activity) return <div className="mx-auto max-w-6xl px-5 py-8 sm:px-8"><ActivityDetail node={activity} graph={graph} onCreate={onCreate} onBack={() => setCurrentId(parentOf(activity, graph.relationships, nodes)?.id ?? null)}/></div>;
+  if (record) return <RecordDetail node={record} graph={graph} onBack={() => setCurrentId(null)}/>;
 
   return <div className="mx-auto max-w-7xl space-y-6 px-5 py-8 sm:px-8">
     <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#9ba198]">Navigate your memory</p><h1 className="mt-2 font-[Manrope] text-3xl font-bold text-[#303a32]">{current?.title ?? "Explore"}</h1><p className="mt-2 text-sm text-[#899187]">{current ? "Explore the contents of this space, or inspect its connections." : "Start with a life area. Each level opens into its own context."}</p></div><div className="flex gap-2">{current?.type === "life_area" && <button onClick={() => onCreate("subject", current)} className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#dfe7dc] bg-white px-3 text-xs font-semibold text-[#60775f]"><Plus size={14}/>Add subject</button>}<button onClick={() => onCreate(current ? "activity" : "life_area", current ?? undefined)} className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#506b59] px-3 text-xs font-semibold text-white"><Plus size={14}/>{current ? "Add activity" : "Add life area"}</button></div></header>
