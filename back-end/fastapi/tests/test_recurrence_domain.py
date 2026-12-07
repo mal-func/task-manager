@@ -193,3 +193,17 @@ def test_occurrence_patch_normalizes_offset_to_utc():
         "scheduledStartAt": "2026-01-01T09:00:00+05:30"
     })
     assert patch.scheduled_start_at == datetime(2026, 1, 1, 3, 30, tzinfo=timezone.utc)
+
+
+def test_occurrence_key_changes_when_timezone_changes():
+    first = rule(timezone="Asia/Kolkata")
+    second = rule(timezone="UTC")
+    assert occurrence_key_for(first, date(2026, 1, 1)) != occurrence_key_for(second, date(2026, 1, 1))
+
+
+def test_occurrence_patch_cannot_mix_status_and_reschedule():
+    with pytest.raises(ValidationError):
+        OccurrencePatch.model_validate({
+            "status": "completed",
+            "scheduledDate": "2026-01-02",
+        })
