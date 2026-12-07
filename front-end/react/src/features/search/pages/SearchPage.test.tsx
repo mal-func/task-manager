@@ -11,9 +11,11 @@ const graph: HierarchyGraph = {
 
 describe("SearchPage", () => {
   it("returns matching records with their hierarchy context", () => {
-    render(<SearchPage graph={graph} onOpen={vi.fn()}/>);
-    fireEvent.change(screen.getByRole("textbox", { name: /search your memory/i }), { target: { value: "research" } });
+    const onQueryChange = vi.fn();
+    render(<SearchPage graph={graph} query="research" onQueryChange={onQueryChange} onOpen={vi.fn()}/>);
     expect(screen.getByText("1 result")).toBeInTheDocument();
     expect(screen.getByText("Life area")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: /search your memory/i }), { target: { value: "different" } });
+    expect(onQueryChange).toHaveBeenCalledWith("different");
   });
 });
