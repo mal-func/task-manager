@@ -77,7 +77,7 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
             deadline = _utc(row.deadline_at)
             return period_match or (deadline is not None and left <= deadline < right)
         start, end, deadline = _utc(row.planned_start_at), _utc(row.planned_end_at), _utc(row.deadline_at)
-        period_match = (start is None or start < right) and (end is None or end >= left)
+        period_match = (start is not None or end is not None) and (start is None or start < right) and (end is None or end >= left)
         return period_match or (deadline is not None and left <= deadline < right)
     schedules = [row for row in schedules if overlaps(row)]
     nodes_query = select(MemoryNode).where(MemoryNode.owner_id == owner_id)
