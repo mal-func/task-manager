@@ -76,7 +76,7 @@ async def create_rule(
     await owned_node(db, user.id, payload.node_id)
     values = payload.model_dump()
     if values["local_time"] is not None:
-        values["local_time"] = values["local_time"].isoformat(timespec="minutes")
+        values["local_time"] = values["local_time"].isoformat(timespec="seconds")
     rule = RecurrenceRule(id=str(uuid4()), owner_id=user.id, status="active", **values)
     db.add(rule)
     await db.commit()
