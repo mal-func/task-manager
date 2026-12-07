@@ -32,6 +32,7 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests():
     user_id = str(uuid4())
     active_critical_sections = 0
     max_critical_sections = 0
+    original_lock_user = service._lock_user
 
     try:
         async with engine.begin() as connection:
@@ -48,8 +49,6 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests():
                 )
             )
             await db.commit()
-
-        original_lock_user = service._lock_user
 
         async def observed_lock_user(db, owner_id, now):
             nonlocal active_critical_sections, max_critical_sections
