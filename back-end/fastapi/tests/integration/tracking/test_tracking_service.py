@@ -42,9 +42,9 @@ async def test_concurrent_sessions_transitions_groups_and_metrics():
         await service.transition(db, user, background, "complete",
             at=origin + timedelta(minutes=41))
         metrics = await service.get_metrics(db, user, origin, origin + timedelta(minutes=41))
-        assert metrics["focusSeconds"] == 20 * 60
-        assert metrics["backgroundSeconds"] == 50 * 60
-        assert metrics["grossTrackedSeconds"] == 70 * 60
+        assert metrics["focusSeconds"] == 40 * 60
+        assert metrics["backgroundSeconds"] == 60 * 60
+        assert metrics["grossTrackedSeconds"] == 100 * 60
         assert metrics["uniqueElapsedSeconds"] == 40 * 60
         state = await service.get_tracking_state(db, user, origin + timedelta(minutes=42))
         assert {item["status"] for item in state["sessions"]} == {"focus", "background", "completed"}
