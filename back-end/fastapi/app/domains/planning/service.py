@@ -46,31 +46,10 @@ def merged_schedule_payload(schedule: PlanningSchedule, changes: dict) -> Schedu
 
 
 async def get_scope_node_ids(db: AsyncSession, owner_id: str, scope_node_id: str) -> set[str]:
-    """Return a user's hierarchy scope node and all primary descendants."""
-    from app.models import MemoryRelationship
-
+    """Validate a calendar scope; descendant traversal awaits a shared edge contract."""
     root = await db.scalar(select(MemoryNode.id).where(
         MemoryNode.id == scope_node_id, MemoryNode.owner_id == owner_id
     ))
     if root is None:
         raise LookupError("Scope node not found.")
-    edges = await db.scalars(select(MemoryRelationship).where(
-        MemoryRelationship.owner_id == owner_id,
-        MemoryRelationship.relationship_type.in_(["part of", "contains"]),
-    ))
-    children: dict[str, set[str]] = {}
-    for edge in edges:
-        if edge.relationship_type == "part of":
-            parent_id, child_id = edge.target_node_id, edge.source_node_id
-        else:
-            parent_id, child_id = edge.source_node_id, edge.target_node_id
-        children.setdefault(parent_id, set()).add(child_id)
-    result = {root}
-    pending = [root]
-    while pending:
-        parent_id = pending.pop()
-        for child_id in children.get(parent_id, set()):
-            if child_id not in result:
-                result.add(child_id)
-                pending.append(child_id)
-    return result
+    return {root}
