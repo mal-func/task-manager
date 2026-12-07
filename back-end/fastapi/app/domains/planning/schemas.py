@@ -67,3 +67,11 @@ class SchedulePatch(APIModel):
     target_duration_seconds: int | None = Field(default=None, ge=0)
     timezone: str | None = None
     status: Literal["active", "cancelled", "superseded"] | None = None
+
+    @model_validator(mode="after")
+    def reject_null_required_fields(self):
+        for field in ("schedule_kind", "timezone", "status"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        return self
+
