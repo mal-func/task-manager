@@ -51,7 +51,7 @@ class TaskOccurrence(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     owner_id: Mapped[str] = mapped_column("ownerId", ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    recurrence_rule_id: Mapped[str | None] = mapped_column("recurrenceRuleId", ForeignKey("recurrence_rules.id", ondelete="CASCADE"), nullable=True)
+    recurrence_rule_id: Mapped[str] = mapped_column("recurrenceRuleId", ForeignKey("recurrence_rules.id", ondelete="CASCADE"), nullable=False)
     node_id: Mapped[str] = mapped_column("nodeId", ForeignKey("memory_nodes.id", ondelete="CASCADE"), nullable=False)
     schedule_id: Mapped[str | None] = mapped_column("scheduleId", ForeignKey("planning_schedules.id", ondelete="SET NULL"), nullable=True)
     occurrence_key: Mapped[str] = mapped_column("occurrenceKey", String(100), nullable=False)
