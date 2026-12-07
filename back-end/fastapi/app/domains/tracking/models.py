@@ -77,3 +77,13 @@ class TrackingEvent(Base):
     recorded_at: Mapped[datetime] = mapped_column("recordedAt", DateTime(timezone=True), server_default=func.now())
     metadata_json: Mapped[dict] = mapped_column("metadata", JSON, default=dict, nullable=False)
     idempotency_key: Mapped[str | None] = mapped_column("idempotencyKey", String(160))
+
+class TrackingCorrection(Base):
+    __tablename__ = "tracking_session_corrections"
+    __table_args__ = (Index("ix_tracking_corrections_session_time", "sessionId", "correctedAt"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    owner_id: Mapped[str] = mapped_column("ownerId", ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    session_id: Mapped[str] = mapped_column("sessionId", ForeignKey("memory_sessions.id", ondelete="CASCADE"), index=True)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    segments_json: Mapped[list] = mapped_column("segments", JSON, nullable=False)
+    corrected_at: Mapped[datetime] = mapped_column("correctedAt", DateTime(timezone=True), nullable=False)
