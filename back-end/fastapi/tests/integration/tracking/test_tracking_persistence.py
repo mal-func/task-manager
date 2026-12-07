@@ -1,10 +1,12 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.database import Base
-from app.models import User, MemorySession
+from app.models import MemoryNode, User, MemorySession
+from app.domains.tracking.schemas import SessionStart
+from app.domains.tracking import service
 from app.domains.tracking.models import (TrackingSessionState, TrackingSegment, FocusGroup,
     FocusGroupMembership, UserTrackingState)
 
@@ -44,3 +46,48 @@ async def test_tracking_tables_persist_concurrent_segments_and_group_membership(
         assert {item.session_id for item in persisted} == set(session_ids)
         assert all(item.ended_at is None for item in persisted)
     await engine.dispose()
+
+
+
+@pytest.mark.asyncio
+async def test_active_tracking_recovers_after_engine_and_session_restart(tmp_path):
+    database_path = tmp_path / "tracking-restart.db"
+    database_url = f"sqlite+aiosqlite:///{database_path}"
+    user_id, node_id = str(uuid4()), str(uuid4())
+    started_at = datetime(2026, 12, 7, 9, tzinfo=timezone.utc)
+
+    first_engine = create_async_engine(database_url)
+    async with first_engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    first_factory = async_sessionmaker(first_engine, expire_on_commit=False)
+    async with first_factory() as db:
+        user = User(id=user_id, email=f"{user_id}@example.test", name="Restart",
+            password_hash="not-used")
+        db.add_all([
+            user,
+            MemoryNode(id=node_id, owner_id=user_id, node_type="activity", title="Persisted work"),
+        ])
+        await db.commit()
+        session_id = await service.start_session(
+            db, user, SessionStart(mode="focus", node_id=node_id), started_at
+        )
+    await first_engine.dispose()
+
+    # A fresh engine and identity map simulate a process restart.
+    second_engine = create_async_engine(database_url)
+    second_factory = async_sessionmaker(second_engine, expire_on_commit=False)
+    async with second_factory() as db:
+        recovered_user = await db.get(User, user_id)
+        state = await service.get_tracking_state(
+            db, recovered_user, started_at + timedelta(minutes=25)
+        )
+        metrics = await service.get_metrics(
+            db, recovered_user, started_at, started_at + timedelta(minutes=25)
+        )
+        assert state["sessions"][0]["id"] == session_id
+        assert state["sessions"][0]["status"] == "focus"
+        assert state["sessions"][0]["currentStateElapsedSeconds"] == 25 * 60
+        assert metrics["focusSeconds"] == 25 * 60
+        assert metrics["grossTrackedSeconds"] == 25 * 60
+        assert metrics["uniqueElapsedSeconds"] == 25 * 60
+    await second_engine.dispose()
