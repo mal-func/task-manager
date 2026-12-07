@@ -58,7 +58,7 @@ def duration_metrics(segments, start: datetime, end: datetime, tracking_started_
         interval = (left, right)
         all_intervals.append(interval)
         (focus if segment.mode == "focus" else background).append(interval)
-    boundary = max(start, utc(tracking_started_at)) if tracking_started_at else start
+    boundary = max(start, utc(tracking_started_at)) if tracking_started_at else end
     unassigned = interval_seconds([(boundary, end)]) - interval_seconds(
         [(max(boundary, a), b) for a, b in merge_intervals(all_intervals) if b > boundary]
     ) if end > boundary else 0
@@ -74,7 +74,7 @@ def unassigned_intervals(segments, start: datetime, end: datetime,
                          tracking_started_at: datetime | None = None) -> list[tuple[datetime, datetime]]:
     """Return uncovered wall-clock intervals after the user's tracking boundary."""
     start, end = utc(start), utc(end)
-    boundary = max(start, utc(tracking_started_at)) if tracking_started_at else start
+    boundary = max(start, utc(tracking_started_at)) if tracking_started_at else end
     if end <= boundary:
         return []
     assigned = merge_intervals(
