@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
@@ -35,7 +36,7 @@ async def sessions(
     from_at: datetime | None = Query(default=None, alias="from"),
     to_at: datetime | None = Query(default=None, alias="to"),
     node_id: str | None = Query(default=None, alias="nodeId"),
-    status: str | None = None,
+    status: Literal["focus", "background", "paused", "completed"] | None = None,
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
 ):
     query = await service.get_tracking_state(db, user)
@@ -44,10 +45,21 @@ async def sessions(
         values = [item for item in values if item["nodeId"] == node_id]
     if status:
         values = [item for item in values if item["status"] == status]
+    if from_at and to_at and to_at <= from_at:
+        raise HTTPException(422, detail=("INVALID_RANGE", "The end of the range must follow its start."))
     if from_at:
-        values = [item for item in values if datetime.fromisoformat(item["startedAt"]) >= from_at.replace(tzinfo=from_at.tzinfo or timezone.utc)]
+        boundary = from_at.replace(tzinfo=from_at.tzinfo or timezone.utc).astimezone(timezone.utc)
+        values = [
+            item for item in values
+            if item["endedAt"] is None
+            or datetime.fromisoformat(item["endedAt"]) >= boundary
+        ]
     if to_at:
-        values = [item for item in values if datetime.fromisoformat(item["startedAt"]) <= to_at.replace(tzinfo=to_at.tzinfo or timezone.utc)]
+        boundary = to_at.replace(tzinfo=to_at.tzinfo or timezone.utc).astimezone(timezone.utc)
+        values = [
+            item for item in values
+            if datetime.fromisoformat(item["startedAt"]) <= boundary
+        ]
     return success({"sessions": values})
 
 @router.post("/sessions/start", status_code=201)
@@ -116,18 +128,24 @@ async def create_group(payload: FocusGroupCreate, user: User = Depends(get_curre
 
 @router.post("/focus-groups/{group_id}/members")
 async def add_members(group_id: str, payload: FocusGroupMembers, user: User = Depends(get_current_user),
-    _csrf: None = Depends(require_csrf), db: AsyncSession = Depends(get_db)):
+    _csrf: None = Depends(require_csrf), db: AsyncSession = Depends(get_db),
+    key: str | None = Header(default=None, alias="Idempotency-Key")):
     try:
-        await service.change_group_membership(db, user, group_id, payload.session_ids, True)
+        await service.change_group_membership(
+            db, user, group_id, payload.session_ids, True, idempotency_key=key
+        )
     except (LookupError, ValueError) as exc:
         _raise(exc)
     return success({"focusGroupId": group_id, "sessionIds": payload.session_ids})
 
 @router.delete("/focus-groups/{group_id}/members/{session_id}")
 async def remove_member(group_id: str, session_id: str, user: User = Depends(get_current_user),
-    _csrf: None = Depends(require_csrf), db: AsyncSession = Depends(get_db)):
+    _csrf: None = Depends(require_csrf), db: AsyncSession = Depends(get_db),
+    key: str | None = Header(default=None, alias="Idempotency-Key")):
     try:
-        await service.change_group_membership(db, user, group_id, [session_id], False)
+        await service.change_group_membership(
+            db, user, group_id, [session_id], False, idempotency_key=key
+        )
     except (LookupError, ValueError) as exc:
         _raise(exc)
     return success({"focusGroupId": group_id, "sessionId": session_id, "removed": True})
