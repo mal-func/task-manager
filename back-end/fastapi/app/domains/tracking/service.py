@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import MemoryNode, MemorySession, User
 from .engine import ACTIVE_MODES, duration_metrics, validate_transition, utc
-from .models import FocusGroup, FocusGroupMembership, TrackingEvent, TrackingSegment, TrackingSessionState, UserTrackingState
+from .models import FocusGroup, FocusGroupMembership, TrackingCorrection, TrackingEvent, TrackingSegment, TrackingSessionState, UserTrackingState
 
 def now_utc() -> datetime:
     return datetime.now(timezone.utc)
@@ -61,7 +61,7 @@ async def _open_segment(db, user_id, session_id, mode, at):
 
 async def start_session(db: AsyncSession, user: User, payload, at=None, idempotency_key=None):
     at = utc(at or now_utc())
-    async with db.begin():
+    async with _transaction(db):
         state = await _lock_user(db, user.id, at)
         if payload.node_id:
             node = await db.scalar(select(MemoryNode).where(
@@ -99,7 +99,7 @@ async def start_session(db: AsyncSession, user: User, payload, at=None, idempote
 
 async def transition(db: AsyncSession, user: User, session_id: str, action: str, mode=None, at=None, idempotency_key=None):
     at = utc(at or now_utc())
-    async with db.begin():
+    async with _transaction(db):
         state = await _lock_user(db, user.id, at)
         session, projection = await _owned_session(db, user.id, session_id)
         if idempotency_key:
@@ -139,7 +139,7 @@ async def transition(db: AsyncSession, user: User, session_id: str, action: str,
 
 async def create_focus_group(db: AsyncSession, user: User, title=None, at=None):
     at = utc(at or now_utc())
-    async with db.begin():
+    async with _transaction(db):
         state = await _lock_user(db, user.id, at)
         group = FocusGroup(id=str(uuid4()), owner_id=user.id, title=title,
             started_at=at, ended_at=None)
@@ -151,7 +151,7 @@ async def create_focus_group(db: AsyncSession, user: User, title=None, at=None):
 
 async def change_group_membership(db: AsyncSession, user: User, group_id: str, session_ids: list[str], add: bool, at=None):
     at = utc(at or now_utc())
-    async with db.begin():
+    async with _transaction(db):
         state = await _lock_user(db, user.id, at)
         group = await db.scalar(select(FocusGroup).where(
             FocusGroup.id == group_id, FocusGroup.owner_id == user.id, FocusGroup.ended_at.is_(None)
@@ -189,7 +189,7 @@ async def change_group_membership(db: AsyncSession, user: User, group_id: str, s
 
 async def close_focus_group(db: AsyncSession, user: User, group_id: str, at=None):
     at = utc(at or now_utc())
-    async with db.begin():
+    async with _transaction(db):
         state = await _lock_user(db, user.id, at)
         group = await db.scalar(select(FocusGroup).where(
             FocusGroup.id == group_id, FocusGroup.owner_id == user.id,
@@ -215,67 +215,50 @@ async def close_focus_group(db: AsyncSession, user: User, group_id: str, at=None
 
 async def correct_session(db: AsyncSession, user: User, session_id: str, payload, at=None):
     at = utc(at or now_utc())
-    async with db.begin():
+    async with _transaction(db):
         state = await _lock_user(db, user.id, at)
         session, projection = await _owned_session(db, user.id, session_id)
-        if projection.status != "completed" and projection.status not in ACTIVE_MODES | {"paused"}:
-            raise ValueError("Session state is invalid.")
         if projection.status in ACTIVE_MODES:
             await _close_segment(db, user.id, session.id, at)
             projection.status = "paused"
             projection.current_state_since = None
-        old = await db.scalars(select(TrackingSegment).where(
-            TrackingSegment.owner_id == user.id, TrackingSegment.session_id == session.id
-        ))
-        for segment in old:
-            await db.delete(segment)
+            projection.focus_group_id = None
         ordered = sorted(payload.segments, key=lambda item: utc(item.started_at))
         previous_end = None
+        normalized = []
         for item in ordered:
             start, end = utc(item.started_at), utc(item.ended_at)
             if end <= start or (previous_end and start < previous_end):
                 raise ValueError("Corrected segments must be positive and non-overlapping.")
-            db.add(TrackingSegment(id=str(uuid4()), owner_id=user.id, session_id=session.id,
-                mode=item.mode, started_at=start, ended_at=end))
+            normalized.append({"mode": item.mode, "startedAt": start.isoformat(), "endedAt": end.isoformat()})
             previous_end = end
+        # Append an overlay; never delete the original historical segments.
+        db.add(TrackingCorrection(id=str(uuid4()), owner_id=user.id, session_id=session.id,
+            reason=payload.reason, segments_json=normalized, corrected_at=at))
         session.started_at = ordered[0].started_at
-        session.ended_at = ordered[-1].ended_at if projection.status == "completed" else session.ended_at
+        if projection.status == "completed":
+            session.ended_at = ordered[-1].ended_at
         await _event(db, user.id, "session_corrected", session.id, at, session.id,
             {"reason": payload.reason, "segments": len(ordered)})
         state.revision += 1
-
-async def get_tracking_state(db: AsyncSession, user: User, at=None, inactivity_threshold_seconds=3600):
-    at = utc(at or now_utc())
-    rows = await db.execute(select(MemorySession, TrackingSessionState).join(
-        TrackingSessionState, TrackingSessionState.session_id == MemorySession.id
-    ).where(MemorySession.owner_id == user.id).order_by(MemorySession.started_at.desc()))
-    sessions = []
-    for session, projection in rows:
-        elapsed = max(0, int((at - utc(projection.current_state_since)).total_seconds())) if projection.current_state_since and projection.status in ACTIVE_MODES else 0
-        needs_review = (
-            projection.status in ACTIVE_MODES and not projection.persistent_background
-            and elapsed >= inactivity_threshold_seconds
-            and projection.inactivity_reviewed_at is None
-        )
-        sessions.append({
-            "id": session.id, "nodeId": session.node_id, "title": session.title,
-            "status": projection.status, "startedAt": utc(session.started_at).isoformat(),
-            "endedAt": utc(session.ended_at).isoformat() if session.ended_at else None,
-            "currentStateSince": utc(projection.current_state_since).isoformat() if projection.current_state_since else None,
-            "focusGroupId": projection.focus_group_id, "persistentBackground": projection.persistent_background,
-            "inactivityReviewRecommended": needs_review, "currentStateElapsedSeconds": elapsed,
-        })
-    state = await db.get(UserTrackingState, user.id)
-    current_group = await db.get(FocusGroup, state.current_focus_group_id) if state and state.current_focus_group_id else None
-    return {"currentFocusGroup": ({"id": current_group.id, "title": current_group.title} if current_group and not current_group.ended_at else None),
-        "sessions": sessions, "revision": state.revision if state else 0,
-        "trackingStartedAt": utc(state.tracking_started_at).isoformat() if state and state.tracking_started_at else None}
-
 async def get_metrics(db: AsyncSession, user: User, start: datetime, end: datetime):
     segments = list((await db.scalars(select(TrackingSegment).where(
         TrackingSegment.owner_id == user.id,
         TrackingSegment.started_at < end,
         (TrackingSegment.ended_at.is_(None)) | (TrackingSegment.ended_at > start)
     ))).all())
+    corrections = (await db.scalars(select(TrackingCorrection).where(
+        TrackingCorrection.owner_id == user.id
+    ).order_by(TrackingCorrection.corrected_at.desc()))).all()
+    latest = {}
+    for correction in corrections:
+        latest.setdefault(correction.session_id, correction)
+    if latest:
+        segments = [item for item in segments if item.session_id not in latest]
+        for correction in latest.values():
+            for item in correction.segments_json:
+                segments.append(SimpleNamespace(mode=item["mode"],
+                    started_at=datetime.fromisoformat(item["startedAt"]),
+                    ended_at=datetime.fromisoformat(item["endedAt"])))
     state = await db.get(UserTrackingState, user.id)
     return duration_metrics(segments, start, end, state.tracking_started_at if state else None)
