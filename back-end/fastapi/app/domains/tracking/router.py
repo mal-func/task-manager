@@ -11,6 +11,16 @@ from . import service
 
 router = APIRouter(prefix="/tracking", tags=["tracking"])
 
+def _utc_query(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise HTTPException(
+            422, detail=("INVALID_TIMESTAMP", "Timestamps must include a UTC offset.")
+        )
+    return value.astimezone(timezone.utc)
+
+
 def _raise(error):
     if isinstance(error, LookupError):
         raise HTTPException(404, detail=("NOT_FOUND", str(error))) from None
@@ -39,6 +49,8 @@ async def sessions(
     status: Literal["focus", "background", "paused", "completed"] | None = None,
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
 ):
+    from_at = _utc_query(from_at)
+    to_at = _utc_query(to_at)
     query = await service.get_tracking_state(db, user)
     values = query["sessions"]
     if node_id:
@@ -48,17 +60,15 @@ async def sessions(
     if from_at and to_at and to_at <= from_at:
         raise HTTPException(422, detail=("INVALID_RANGE", "The end of the range must follow its start."))
     if from_at:
-        boundary = from_at.replace(tzinfo=from_at.tzinfo or timezone.utc).astimezone(timezone.utc)
         values = [
             item for item in values
             if item["endedAt"] is None
-            or datetime.fromisoformat(item["endedAt"]) >= boundary
+            or datetime.fromisoformat(item["endedAt"]) >= from_at
         ]
     if to_at:
-        boundary = to_at.replace(tzinfo=to_at.tzinfo or timezone.utc).astimezone(timezone.utc)
         values = [
             item for item in values
-            if datetime.fromisoformat(item["startedAt"]) <= boundary
+            if datetime.fromisoformat(item["startedAt"]) <= to_at
         ]
     return success({"sessions": values})
 
@@ -163,6 +173,8 @@ async def close_group(group_id: str, user: User = Depends(get_current_user),
 @router.get("/metrics")
 async def metrics(start: datetime = Query(alias="from"), end: datetime = Query(alias="to"),
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    start = _utc_query(start)
+    end = _utc_query(end)
     if end <= start:
         raise HTTPException(422, detail=("INVALID_RANGE", "The end of the range must follow its start."))
     return success(await service.get_metrics(db, user, start, end))
