@@ -139,3 +139,12 @@ async def metrics(start: datetime = Query(alias="from"), end: datetime = Query(a
     if end <= start:
         raise HTTPException(422, detail=("INVALID_RANGE", "The end of the range must follow its start."))
     return success(await service.get_metrics(db, user, start, end))
+
+@router.post("/sessions/{session_id}/review")
+async def review_session(session_id: str, user: User = Depends(get_current_user),
+    _csrf: None = Depends(require_csrf), db: AsyncSession = Depends(get_db)):
+    try:
+        await service.acknowledge_inactivity_review(db, user, session_id)
+    except (LookupError, ValueError) as exc:
+        _raise(exc)
+    return success({"sessionId": session_id, "reviewed": True})
