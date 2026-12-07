@@ -108,8 +108,8 @@ def test_availability_requires_a_strictly_ordered_window():
 def test_schedule_model_persists_idempotency_key_and_request_hash():
     from app.domains.planning.models import PlanningSchedule
 
-    assert "idempotency_key" in PlanningSchedule.__table__.c
-    assert "request_hash" in PlanningSchedule.__table__.c
+    assert "idempotencyKey" in PlanningSchedule.__table__.c
+    assert "requestHash" in PlanningSchedule.__table__.c
     assert any(
         constraint.name == "uq_planning_schedule_request_key"
         for constraint in PlanningSchedule.__table__.constraints
