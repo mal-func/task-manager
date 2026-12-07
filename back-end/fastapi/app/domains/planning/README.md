@@ -91,3 +91,5 @@ The shared contract leaves several semantics open. The current implementation ma
 Run from back-end/fastapi:
 
     pytest tests/test_planning_domain.py tests/test_recurrence_domain.py
+
+6. **Create-request idempotency:** section 1 recommends idempotency keys for retryable mutations, but section C defines no idempotency-key column or shared idempotency store for planning_schedules or recurrence_rules. Occurrence generation itself is protected by a unique rule/key constraint. Schedule/rule creation is not currently retry-idempotent; Agent 0 should provide a shared idempotency mechanism or approve persisted request-key fields before clients automatically retry those POSTs.
