@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
@@ -25,6 +25,13 @@ class HistoricalSegment(BaseModel):
     mode: TrackingMode
     started_at: datetime
     ended_at: datetime
+
+    @field_validator("started_at", "ended_at")
+    @classmethod
+    def require_offset(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Historical segment timestamps must include a UTC offset.")
+        return value.astimezone(timezone.utc)
 
 class SessionCorrection(BaseModel):
     segments: list[HistoricalSegment] = Field(min_length=1, max_length=500)
