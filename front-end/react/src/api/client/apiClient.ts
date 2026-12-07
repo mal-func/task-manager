@@ -9,19 +9,19 @@ class ApiClient {
     return response.data.data;
   }
   async post<T>(url: string, data?: unknown, options?: RequestOptions) {
-    const response = await httpClient.post<ApiSuccessEnvelope<T>>(url, data, options);
+    const response = options ? await httpClient.post<ApiSuccessEnvelope<T>>(url, data, options) : await httpClient.post<ApiSuccessEnvelope<T>>(url, data);
     return response.data.data;
   }
   async put<T>(url: string, data?: unknown, options?: RequestOptions) {
-    const response = await httpClient.put<ApiSuccessEnvelope<T>>(url, data, options);
+    const response = options ? await httpClient.put<ApiSuccessEnvelope<T>>(url, data, options) : await httpClient.put<ApiSuccessEnvelope<T>>(url, data);
     return response.data.data;
   }
   async patch<T>(url: string, data?: unknown, options?: RequestOptions) {
-    const response = await httpClient.patch<ApiSuccessEnvelope<T>>(url, data, options);
+    const response = options ? await httpClient.patch<ApiSuccessEnvelope<T>>(url, data, options) : await httpClient.patch<ApiSuccessEnvelope<T>>(url, data);
     return response.data.data;
   }
   async delete<T>(url: string, options?: RequestOptions) {
-    const response = await httpClient.delete<ApiSuccessEnvelope<T>>(url, options);
+    const response = options ? await httpClient.delete<ApiSuccessEnvelope<T>>(url, options) : await httpClient.delete<ApiSuccessEnvelope<T>>(url);
     return response.data.data;
   }
 }
