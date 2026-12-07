@@ -1,4 +1,4 @@
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timezone
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -89,4 +89,8 @@ class OccurrencePatch(APIModel):
                 raise ValueError("Occurrence datetimes must include an explicit UTC offset")
         if self.scheduled_start_at and self.scheduled_end_at and self.scheduled_end_at < self.scheduled_start_at:
             raise ValueError("scheduledEndAt cannot precede scheduledStartAt")
+        for field in ("scheduled_start_at", "scheduled_end_at", "deadline_at"):
+            value = getattr(self, field)
+            if value is not None:
+                setattr(self, field, value.astimezone(timezone.utc))
         return self
