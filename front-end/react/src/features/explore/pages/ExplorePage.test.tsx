@@ -14,8 +14,8 @@ const graph: HierarchyGraph = {
     { id: "r2", sourceId: "activity", targetId: "subject", type: "part of" },
   ],
   sessions: [
-    { id: "s1", nodeId: "activity", title: "Read paper", startedAt: "2026-10-01T10:00:00Z", endedAt: "2026-10-01T11:00:00Z" },
-    { id: "s2", nodeId: "activity", title: "Read paper", startedAt: new Date(Date.now() - 10 * 60_000).toISOString(), endedAt: null, createdAt: "2026-01-01", timerState: "active" },
+    { id: "s1", nodeId: "activity", title: "Read paper", startedAt: "2026-10-01T10:00:00Z", endedAt: "2026-10-01T11:00:00Z", accumulatedSeconds: 3600 },
+    { id: "s2", nodeId: "activity", title: "Read paper", startedAt: new Date(Date.now() - 10 * 60_000).toISOString(), endedAt: null, createdAt: "2026-01-01", timerState: "active", stateStartedAt: new Date(Date.now() - 10 * 60_000).toISOString(), accumulatedSeconds: 0 },
   ],
 };
 
