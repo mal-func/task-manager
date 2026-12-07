@@ -172,10 +172,27 @@ async def planning_calendar(
         or_(PlanningSchedule.planned_start_date.is_not(None), PlanningSchedule.planned_end_date.is_not(None)),
     )
     deadline_window = PlanningSchedule.deadline_at.between(from_at, to_at)
+    period_window = or_(
+        and_(
+            or_(PlanningSchedule.planned_start_at.is_not(None), PlanningSchedule.planned_end_at.is_not(None)),
+            or_(PlanningSchedule.planned_start_at.is_(None), PlanningSchedule.planned_start_at <= to_at),
+            or_(PlanningSchedule.planned_end_at.is_(None), PlanningSchedule.planned_end_at >= from_at),
+            PlanningSchedule.planned_start_date.is_(None),
+            PlanningSchedule.planned_end_date.is_(None),
+        ),
+        and_(
+            or_(PlanningSchedule.planned_start_date.is_not(None), PlanningSchedule.planned_end_date.is_not(None)),
+            or_(PlanningSchedule.planned_start_date.is_(None), PlanningSchedule.planned_start_date <= to_at.date()),
+            or_(PlanningSchedule.planned_end_date.is_(None), PlanningSchedule.planned_end_date >= from_at.date()),
+            PlanningSchedule.planned_start_at.is_(None),
+            PlanningSchedule.planned_end_at.is_(None),
+        ),
+    )
+    deadline_window = PlanningSchedule.deadline_at.between(from_at, to_at)
     query = select(PlanningSchedule).where(
         PlanningSchedule.owner_id == user.id,
         PlanningSchedule.status == "active",
-        or_(and_(datetime_window, PlanningSchedule.planned_start_date.is_(None), PlanningSchedule.planned_end_date.is_(None)),\n            and_(date_window, PlanningSchedule.planned_start_at.is_(None), PlanningSchedule.planned_end_at.is_(None)),\n            deadline_window),
+        or_(period_window, deadline_window),
     )
     if scope_node_id:
         query = query.where(PlanningSchedule.node_id == scope_node_id)
