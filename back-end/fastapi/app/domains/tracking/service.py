@@ -332,7 +332,7 @@ async def change_group_membership(
                 if projection.status != "focus":
                     raise ValueError("Only Focus sessions can join a focus group.")
                 if existing and existing.focus_group_id != group_id:
-                    raise ValueError("Session already belongs to another current focus group.")
+                    raise ValueError("Session belongs to a different focus group.")
                 if not existing:
                     db.add(FocusGroupMembership(id=str(uuid4()), owner_id=user.id,
                         focus_group_id=group_id, session_id=session_id, joined_at=at))
