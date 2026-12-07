@@ -114,3 +114,44 @@ def test_schedule_model_persists_idempotency_key_and_request_hash():
         constraint.name == "uq_planning_schedule_request_key"
         for constraint in PlanningSchedule.__table__.constraints
     )
+
+
+
+@pytest.mark.asyncio
+async def test_calendar_scope_includes_primary_descendants_but_excludes_cross_links():
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app.database import Base
+    from app.domains.planning.service import get_scope_node_ids
+    from app.models import MemoryNode, MemoryRelationship, User
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    async with sessions() as db:
+        db.add(User(id="owner", email="owner@example.com", name="Owner", password_hash="hash"))
+        for node_id in ("root", "child", "grandchild", "cross_linked"):
+            db.add(MemoryNode(
+                id=node_id, owner_id="owner", node_type="life_area",
+                title=node_id, properties={}, status="active",
+            ))
+        await db.flush()
+        db.add_all([
+            MemoryRelationship(
+                id="edge-1", owner_id="owner", source_node_id="child",
+                target_node_id="root", relationship_type="part of", properties={},
+            ),
+            MemoryRelationship(
+                id="edge-2", owner_id="owner", source_node_id="root",
+                target_node_id="grandchild", relationship_type="contains", properties={},
+            ),
+            MemoryRelationship(
+                id="edge-3", owner_id="owner", source_node_id="cross_linked",
+                target_node_id="root", relationship_type="related to", properties={},
+            ),
+        ])
+        await db.flush()
+        result = await get_scope_node_ids(db, "owner", "root")
+        assert result == {"root", "child", "grandchild"}
+    await engine.dispose()
