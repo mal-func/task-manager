@@ -35,6 +35,11 @@ def occurrence_dates(rule: RecurrenceRule, start: date, end: date):
         cursor += timedelta(days=1)
 
 
+def occurrence_key_for(rule: RecurrenceRule, day: date) -> str:
+    local_time = rule.local_time[:5] if rule.local_time else "date"
+    return f"{day.isoformat()}T{local_time}[{rule.timezone}]"
+
+
 def sequence_index(rule: RecurrenceRule, candidate: date) -> int:
     """Zero-based index of a matching candidate in its rule sequence."""
     if candidate <= rule.start_date:
