@@ -54,7 +54,7 @@ function ActivityDetail({ node, graph, onCreate, onBack }: { node: HierarchyNode
   const checkpoint = typeof node.properties.checkpoint === "string" ? node.properties.checkpoint : "";
   const nextStep = typeof node.properties.nextStep === "string" ? node.properties.nextStep : "";
   const notes = typeof node.properties.notes === "string" ? node.properties.notes : "";
-  const resources = typeof node.properties.resources === "string" ? node.properties.resources.split("\\n").filter(Boolean) : [];
+  const resources = typeof node.properties.resources === "string" ? node.properties.resources.split("\n").filter(Boolean) : [];
   return <div className="space-y-6">
     <button onClick={onBack} className="inline-flex items-center gap-2 text-xs font-semibold text-[#71836f]"><ArrowLeft size={14}/> Back to {breadcrumb.at(-2)?.title ?? "explore"}</button>
     <header><div className="flex flex-wrap items-center gap-2 text-[10px] text-[#92998f]">{breadcrumb.map((part, index) => <span key={part.id} className="inline-flex items-center gap-2">{index > 0 && <ChevronRight size={11}/>} {part.title}</span>)}</div><p className="mt-4 text-[10px] font-bold uppercase tracking-[.15em] text-[#899b85]">{node.type.replace("_", " ")} {typeof node.properties.category === "string" ? `· ${node.properties.category}` : ""}</p><h1 className="mt-1 font-[Manrope] text-3xl font-bold text-[#303a32]">{node.title}</h1>{node.description && <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#899187]">{node.description}</p>}</header>
