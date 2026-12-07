@@ -95,6 +95,8 @@ async def start_session(db: AsyncSession, user: User, payload, at=None, idempote
     at = utc(at or now_utc())
     async with _transaction(db):
         state = await _lock_user(db, user.id, at)
+        if payload.persistent_background and payload.mode != "background":
+            raise ValueError("Persistent tracking is only valid for Background sessions.")
         if state.tracking_started_at is None:
             state.tracking_started_at = at
         if idempotency_key:
