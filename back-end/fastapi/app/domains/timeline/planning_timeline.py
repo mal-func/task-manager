@@ -70,7 +70,8 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
     def overlaps(row):
         if row.planned_start_date or row.planned_end_date:
             zone = ZoneInfo(row.timezone)
-            local_from, local_to = left.astimezone(zone).date(), right.astimezone(zone).date()
+            local_from = left.astimezone(zone).date()
+            local_to = (right - timedelta(microseconds=1)).astimezone(zone).date()
             period_match = ((row.planned_start_date is None or row.planned_start_date <= local_to)
                 and (row.planned_end_date is None or row.planned_end_date >= local_from))
             deadline = _utc(row.deadline_at)
@@ -125,7 +126,7 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
         if item.scheduled_date is not None:
             rule = rule_map.get(item.recurrence_rule_id) if item.recurrence_rule_id else None
             zone = ZoneInfo(rule.timezone) if rule else timezone.utc
-            return left.astimezone(zone).date() <= item.scheduled_date <= right.astimezone(zone).date()
+            return left.astimezone(zone).date() <= item.scheduled_date <= (right - timedelta(microseconds=1)).astimezone(zone).date()
         start, end, deadline = _utc(item.scheduled_start_at), _utc(item.scheduled_end_at), _utc(item.deadline_at)
         return (start is not None and start < right and (end is None or end >= left)) or (deadline is not None and left <= deadline < right)
     rule_ids = {item.recurrence_rule_id for item in occurrences if item.recurrence_rule_id}
