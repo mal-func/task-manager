@@ -154,7 +154,8 @@ async def test_occurrence_materialization_is_idempotent():
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     from app.database import Base
-    from app.domains.planning.models import PlanningSchedule  # noqa: F401\n    from app.domains.recurrence.models import RecurrenceRule, TaskOccurrence
+    from app.domains.planning.models import PlanningSchedule  # noqa: F401
+    from app.domains.recurrence.models import RecurrenceRule, TaskOccurrence
     from app.domains.recurrence.service import materialize_occurrences
     from app.models import MemoryNode, User
 
