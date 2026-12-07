@@ -63,6 +63,38 @@ def test_custom_recurrence_uses_interval_weeks_and_required_weekdays():
     ]
 
 
+def test_weekly_intervals_anchor_to_calendar_week_containing_start_date():
+    item = rule(
+        frequency="custom", interval=2, start_date=date(2026, 1, 1),
+        by_weekday=[0, 3], max_occurrences=3,
+    )
+    assert list(occurrence_dates(item, date(2025, 12, 29), date(2026, 1, 31))) == [
+        date(2026, 1, 1), date(2026, 1, 12), date(2026, 1, 15),
+    ]
+
+
+def test_weekly_interval_one_includes_remaining_days_in_start_calendar_week():
+    item = rule(
+        frequency="weekly", interval=1, start_date=date(2026, 1, 1),
+        by_weekday=[0, 3, 5],
+    )
+    assert list(occurrence_dates(item, date(2026, 1, 1), date(2026, 1, 10))) == [
+        date(2026, 1, 1), date(2026, 1, 3), date(2026, 1, 5),
+        date(2026, 1, 8), date(2026, 1, 10),
+    ]
+
+
+def test_monthly_leap_day_anchor_clamps_and_returns_to_day_29():
+    item = rule(frequency="monthly", start_date=date(2024, 1, 29))
+    assert list(occurrence_dates(item, date(2024, 2, 1), date(2025, 3, 31))) == [
+        date(2024, 2, 29), date(2024, 3, 29), date(2024, 4, 29),
+        date(2024, 5, 29), date(2024, 6, 29), date(2024, 7, 29),
+        date(2024, 8, 29), date(2024, 9, 29), date(2024, 10, 29),
+        date(2024, 11, 29), date(2024, 12, 29), date(2025, 1, 29),
+        date(2025, 2, 28), date(2025, 3, 29),
+    ]
+
+
 def test_monthly_recurrence_clamps_to_last_day_of_short_month():
     item = rule(frequency="monthly", start_date=date(2026, 1, 31))
     assert list(occurrence_dates(item, date(2026, 1, 1), date(2026, 4, 30))) == [
@@ -182,6 +214,9 @@ async def test_occurrence_materialization_is_idempotent():
         first = await materialize_occurrences(db, recurrence, date(2026, 1, 1), date(2026, 1, 3))
         second = await materialize_occurrences(db, recurrence, date(2026, 1, 1), date(2026, 1, 3))
         assert len(first) == 3
+        assert all(item.owner_id == "owner" for item in first)
+        assert all(item.node_id == "node" for item in first)
+        assert all(item.recurrence_rule_id == "rule" for item in first)
         assert second == []
         await db.commit()
         count = await db.scalar(select(func.count()).select_from(TaskOccurrence))
