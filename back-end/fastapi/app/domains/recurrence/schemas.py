@@ -1,0 +1,79 @@
+from datetime import date, time
+from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+def to_camel(value: str) -> str:
+    head, *tail = value.split("_")
+    return head + "".join(part.capitalize() for part in tail)
+
+
+class APIModel(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+
+class RecurrenceRuleCreate(APIModel):
+    node_id: str = Field(min_length=36, max_length=36)
+    frequency: Literal["daily", "weekly", "monthly", "custom"]
+    interval: int = Field(default=1, ge=1, le=365)
+    by_weekday: list[int] | None = None
+    local_time: time | None = None
+    timezone: str
+    start_date: date
+    end_date: date | None = None
+    max_occurrences: int | None = Field(default=None, ge=1)
+    duration_seconds: int | None = Field(default=None, ge=0)
+    reminder_offset_seconds: int | None = Field(default=None, ge=0)
+
+    @field_validator("local_time")
+    @classmethod
+    def reject_timezone_in_time(cls, value):
+        if value is not None and value.tzinfo is not None:
+            raise ValueError("localTime must be a wall-clock time without a timezone")
+        return value
+
+    @model_validator(mode="after")
+    def validate_rule(self):
+        try:
+            ZoneInfo(self.timezone)
+        except ZoneInfoNotFoundError:
+            raise ValueError("timezone must be a valid IANA timezone") from None
+        if self.end_date and self.end_date < self.start_date:
+            raise ValueError("endDate cannot precede startDate")
+        if self.by_weekday is not None:
+            if not self.by_weekday or any(day < 0 or day > 6 for day in self.by_weekday):
+                raise ValueError("byWeekday must contain weekday numbers from 0 (Monday) to 6 (Sunday)")
+            if len(set(self.by_weekday)) != len(self.by_weekday):
+                raise ValueError("byWeekday cannot contain duplicates")
+        if self.frequency == "custom" and not self.by_weekday:
+            raise ValueError("custom recurrence requires byWeekday")
+        return self
+
+
+class RecurrenceRulePatch(APIModel):
+    interval: int | None = Field(default=None, ge=1, le=365)
+    by_weekday: list[int] | None = None
+    local_time: time | None = None
+    timezone: str | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    max_occurrences: int | None = Field(default=None, ge=1)
+    duration_seconds: int | None = Field(default=None, ge=0)
+    reminder_offset_seconds: int | None = Field(default=None, ge=0)
+    status: Literal["active", "paused", "ended"] | None = None
+
+
+class OccurrencePatch(APIModel):
+    status: Literal["in_progress", "completed", "skipped", "dismissed"] | None = None
+    scheduled_date: date | None = None
+    scheduled_start_at: object | None = None
+    scheduled_end_at: object | None = None
+    deadline_at: object | None = None
+
+    @model_validator(mode="after")
+    def require_change(self):
+        if not self.model_fields_set:
+            raise ValueError("At least one occurrence field must be supplied")
+        return self
