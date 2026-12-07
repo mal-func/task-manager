@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import MemoryNode, MemorySession
-from app.domains.tracking.models import TrackingCorrection, TrackingEvent, TrackingSegment, UserTrackingState
+from app.domains.tracking.models import TrackingCorrection, TrackingEvent, TrackingSegment, TrackingSessionState, UserTrackingState
 from app.domains.events.models import DomainEvent
 
 
@@ -133,29 +133,38 @@ async def reconstruct_actual_timeline(db: AsyncSession, owner_id: str, from_at: 
         "entityId": e.entity_id, "occurredAt": _utc(e.occurred_at).isoformat().replace("+00:00", "Z"),
         "metadata": e.metadata_json or {}} for e in [*tracking_events, *domain_events]]
     events.sort(key=lambda e: (e["occurredAt"], e["id"]))
-    # Paused intervals are explicit state transitions, not inferred from idle gaps.
-    pauses, open_pauses = [], {}
-    for event_item in events:
-        event_type = event_item["eventType"]
-        session_id = event_item.get("sessionId") or (event_item["entityId"] if event_item["entityType"] == "session" else None)
-        if not session_id:
-            continue
-        stamp = datetime.fromisoformat(event_item["occurredAt"].replace("Z", "+00:00"))
-        if event_type == "session_paused":
-            open_pauses[session_id] = stamp
-        elif event_type in {"session_resumed", "session_completed", "session_stopped"} and session_id in open_pauses:
-            pause_start = open_pauses.pop(session_id)
-            clipped_pause = _clip(pause_start, stamp, left, right)
-            if clipped_pause:
-                pauses.append({"sessionId": session_id,
-                    "start": clipped_pause[0].isoformat().replace("+00:00", "Z"),
-                    "end": clipped_pause[1].isoformat().replace("+00:00", "Z"), "kind": "paused"})
-    for session_id, pause_start in open_pauses.items():
-        clipped_pause = _clip(pause_start, as_of, left, effective_right)
-        if clipped_pause:
-            pauses.append({"sessionId": session_id,
-                "start": clipped_pause[0].isoformat().replace("+00:00", "Z"),
-                "end": clipped_pause[1].isoformat().replace("+00:00", "Z"), "kind": "paused", "isOpen": True})
+    # A gap between consecutive segments of one session is a paused interval:
+    # mode changes are adjacent segments at the same authoritative transition time.
+    by_session = {}
+    for segment in segments:
+        by_session.setdefault(segment.session_id, []).append(segment)
+    projections = list(await db.scalars(select(TrackingSessionState).where(
+        TrackingSessionState.owner_id == owner_id,
+        TrackingSessionState.session_id.in_(session_ids or {""}),
+    )))
+    projection_map = {item.session_id: item for item in projections}
+    pauses = []
+    for session_id, history in by_session.items():
+        history.sort(key=lambda item: _utc(item.started_at))
+        for previous, following in zip(history, history[1:]):
+            pause_start = _utc(previous.ended_at) if previous.ended_at else None
+            pause_end = _utc(following.started_at)
+            if pause_start and pause_end > pause_start:
+                clipped_pause = _clip(pause_start, pause_end, left, effective_right)
+                if clipped_pause:
+                    pauses.append({"sessionId": session_id,
+                        "start": clipped_pause[0].isoformat().replace("+00:00", "Z"),
+                        "end": clipped_pause[1].isoformat().replace("+00:00", "Z"), "kind": "paused"})
+        projection = projection_map.get(session_id)
+        if history and projection and projection.status == "paused":
+            last_end = history[-1].ended_at
+            if last_end:
+                clipped_pause = _clip(last_end, as_of, left, effective_right)
+                if clipped_pause:
+                    pauses.append({"sessionId": session_id,
+                        "start": clipped_pause[0].isoformat().replace("+00:00", "Z"),
+                        "end": clipped_pause[1].isoformat().replace("+00:00", "Z"),
+                        "kind": "paused", "isOpen": True})
     return {
         "from": left.isoformat().replace("+00:00", "Z"),
         "to": right.isoformat().replace("+00:00", "Z"),
