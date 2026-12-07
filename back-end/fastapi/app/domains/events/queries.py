@@ -1,5 +1,5 @@
 """Read/query contracts for the canonical log and legacy tracking event adapter."""
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.domains.tracking.models import TrackingEvent
@@ -7,11 +7,17 @@ from .models import DomainEvent
 from .repository import list_events
 
 
+def _as_utc(value):
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 def _tracking_data(event: TrackingEvent) -> dict:
     return {"id": event.id, "userId": event.owner_id, "eventType": event.event_type,
         "entityType": event.entity_type, "entityId": event.entity_id, "nodeId": None,
         "sessionId": event.session_id, "occurrenceId": None,
-        "occurredAt": event.occurred_at, "recordedAt": event.recorded_at,
+        "occurredAt": _as_utc(event.occurred_at), "recordedAt": _as_utc(event.recorded_at),
         "metadata": event.metadata_json or {}, "idempotencyKey": event.idempotency_key}
 
 
@@ -19,7 +25,7 @@ def _domain_data(event: DomainEvent) -> dict:
     return {"id": event.id, "userId": event.owner_id, "eventType": event.event_type,
         "entityType": event.entity_type, "entityId": event.entity_id, "nodeId": event.node_id,
         "sessionId": event.session_id, "occurrenceId": event.occurrence_id,
-        "occurredAt": event.occurred_at, "recordedAt": event.recorded_at,
+        "occurredAt": _as_utc(event.occurred_at), "recordedAt": _as_utc(event.recorded_at),
         "metadata": event.metadata_json or {}, "idempotencyKey": event.idempotency_key}
 
 
