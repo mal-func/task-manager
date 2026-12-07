@@ -84,6 +84,9 @@ class OccurrencePatch(APIModel):
     def validate_patch(self):
         if not self.model_fields_set:
             raise ValueError("At least one occurrence field must be supplied")
+        reschedule_fields = {"scheduled_date", "scheduled_start_at", "scheduled_end_at", "deadline_at"}
+        if self.status is not None and reschedule_fields.intersection(self.model_fields_set):
+            raise ValueError("Change occurrence status or reschedule it in one request, not both")
         for value in (self.scheduled_start_at, self.scheduled_end_at, self.deadline_at):
             if value is not None and value.tzinfo is None:
                 raise ValueError("Occurrence datetimes must include an explicit UTC offset")
