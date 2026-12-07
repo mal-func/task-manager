@@ -60,3 +60,57 @@ def test_end_before_start_is_rejected():
             "plannedEndAt": "2026-04-01T09:00:00Z",
             "timezone": "UTC",
         })
+
+
+
+def test_availability_is_user_level_and_requires_a_complete_date_window():
+    availability = ScheduleCreate.model_validate({
+        "scheduleKind": "availability",
+        "plannedStartDate": "2026-12-08",
+        "plannedEndDate": "2026-12-12",
+        "timezone": "Asia/Kolkata",
+    })
+    assert availability.node_id is None
+    assert availability.schedule_kind == "availability"
+    assert availability.planned_start_date == date(2026, 12, 8)
+    assert availability.planned_end_date == date(2026, 12, 12)
+
+
+@pytest.mark.parametrize("payload", [
+    {"scheduleKind": "availability", "plannedStartDate": "2026-12-08"},
+    {
+        "scheduleKind": "availability",
+        "nodeId": "12345678-1234-5678-1234-567812345678",
+        "plannedStartDate": "2026-12-08",
+        "plannedEndDate": "2026-12-12",
+    },
+    {
+        "scheduleKind": "availability",
+        "plannedStartAt": "2026-12-08T09:00:00Z",
+        "plannedEndAt": "2026-12-08T17:00:00Z",
+        "targetDurationSeconds": 3600,
+    },
+])
+def test_invalid_availability_shapes_are_rejected(payload):
+    with pytest.raises(ValidationError):
+        ScheduleCreate.model_validate(payload)
+
+
+def test_availability_requires_a_strictly_ordered_window():
+    with pytest.raises(ValidationError):
+        ScheduleCreate.model_validate({
+            "scheduleKind": "availability",
+            "plannedStartAt": "2026-12-08T17:00:00Z",
+            "plannedEndAt": "2026-12-08T09:00:00Z",
+        })
+
+
+def test_schedule_model_persists_idempotency_key_and_request_hash():
+    from app.domains.planning.models import PlanningSchedule
+
+    assert "idempotency_key" in PlanningSchedule.__table__.c
+    assert "request_hash" in PlanningSchedule.__table__.c
+    assert any(
+        constraint.name == "uq_planning_schedule_request_key"
+        for constraint in PlanningSchedule.__table__.constraints
+    )
