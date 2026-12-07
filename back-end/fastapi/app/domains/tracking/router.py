@@ -103,8 +103,9 @@ async def groups(user: User = Depends(get_current_user), db: AsyncSession = Depe
 
 @router.post("/focus-groups", status_code=201)
 async def create_group(payload: FocusGroupCreate, user: User = Depends(get_current_user),
-    _csrf: None = Depends(require_csrf), db: AsyncSession = Depends(get_db)):
-    group_id = await service.create_focus_group(db, user, payload.title)
+    _csrf: None = Depends(require_csrf), db: AsyncSession = Depends(get_db),
+    key: str | None = Header(default=None, alias="Idempotency-Key")):
+    group_id = await service.create_focus_group(db, user, payload.title, idempotency_key=key)
     return success({"focusGroupId": group_id}, status_code=201)
 
 @router.post("/focus-groups/{group_id}/members")
