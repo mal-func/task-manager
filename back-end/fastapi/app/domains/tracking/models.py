@@ -60,24 +60,6 @@ class UserTrackingState(Base):
     revision: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     updated_at: Mapped[datetime] = mapped_column("updatedAt", DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
-class TrackingEvent(Base):
-    __tablename__ = "tracking_domain_events"
-    __table_args__ = (
-        UniqueConstraint("ownerId", "idempotencyKey", name="uq_tracking_event_idempotency"),
-        Index("ix_tracking_events_owner_time", "ownerId", "occurredAt"),
-        Index("ix_tracking_events_session_time", "sessionId", "occurredAt"),
-    )
-    id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    owner_id: Mapped[str] = mapped_column("ownerId", ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    event_type: Mapped[str] = mapped_column("eventType", String(60), nullable=False)
-    entity_type: Mapped[str] = mapped_column("entityType", String(40), nullable=False)
-    entity_id: Mapped[str] = mapped_column("entityId", String(36), nullable=False)
-    session_id: Mapped[str | None] = mapped_column("sessionId", ForeignKey("memory_sessions.id", ondelete="SET NULL"))
-    occurred_at: Mapped[datetime] = mapped_column("occurredAt", DateTime(timezone=True), nullable=False)
-    recorded_at: Mapped[datetime] = mapped_column("recordedAt", DateTime(timezone=True), server_default=func.now())
-    metadata_json: Mapped[dict] = mapped_column("metadata", JSON, default=dict, nullable=False)
-    idempotency_key: Mapped[str | None] = mapped_column("idempotencyKey", String(160))
-
 class TrackingCorrection(Base):
     __tablename__ = "tracking_session_corrections"
     __table_args__ = (Index("ix_tracking_corrections_session_time", "sessionId", "correctedAt"),)
