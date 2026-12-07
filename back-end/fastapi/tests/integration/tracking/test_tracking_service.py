@@ -9,7 +9,9 @@ from app.database import Base
 from app.models import MemoryNode, User
 from app.domains.tracking.schemas import SessionStart, HistoricalSegment, SessionCorrection
 from app.domains.tracking import service
-from app.domains.tracking.models import TrackingCorrection, TrackingSegment, TrackingSessionState
+from app.domains.tracking.models import (
+    FocusGroupMembership, TrackingCorrection, TrackingSegment, TrackingSessionState,
+)
 
 @pytest.mark.asyncio
 async def test_concurrent_sessions_transitions_groups_and_metrics():
@@ -169,4 +171,139 @@ async def test_start_and_focus_group_creation_are_idempotent():
         assert first == second
         assert len((await db.scalars(select(TrackingSegment).where(
             TrackingSegment.session_id == first))).all()) == 1
+    await engine.dispose()
+
+
+
+@pytest.mark.asyncio
+async def test_focus_group_membership_add_remove_close_and_event_audit(recorded_domain_events):
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = str(uuid4())
+    origin = datetime(2026, 12, 7, 9, tzinfo=timezone.utc)
+    async with factory() as db:
+        user = User(id=user_id, email=f"{user_id}@example.test", name="Groups",
+            password_hash="unused")
+        node_id = str(uuid4())
+        db.add_all([
+            user,
+            MemoryNode(id=node_id, owner_id=user_id, node_type="activity", title="Work"),
+        ])
+        await db.commit()
+        group_id = await service.create_focus_group(db, user, "Group", origin)
+        session_id = await service.start_session(
+            db, user, SessionStart(mode="focus", node_id=node_id), origin
+        )
+
+        await service.change_group_membership(db, user, group_id, [session_id], True, origin)
+        await service.change_group_membership(db, user, group_id, [session_id], True, origin)
+        active = list((await db.scalars(select(FocusGroupMembership).where(
+            FocusGroupMembership.session_id == session_id,
+            FocusGroupMembership.left_at.is_(None),
+        ))).all())
+        assert len(active) == 1
+
+        await service.change_group_membership(
+            db, user, group_id, [session_id], False, origin + timedelta(minutes=1)
+        )
+        removed = list((await db.scalars(select(FocusGroupMembership).where(
+            FocusGroupMembership.session_id == session_id,
+        ).order_by(FocusGroupMembership.joined_at))).all())
+        assert removed[0].left_at == origin + timedelta(minutes=1)
+
+        await service.change_group_membership(
+            db, user, group_id, [session_id], True, origin + timedelta(minutes=2)
+        )
+        await service.close_focus_group(db, user, group_id, origin + timedelta(minutes=3))
+        projection = await db.get(TrackingSessionState, session_id)
+        assert projection.focus_group_id is None
+        assert all(item.left_at is not None for item in removed[1:] + removed[:1])
+        event_types = [event.event_type for event in recorded_domain_events]
+        assert event_types.count("focus_group_members_added") == 2
+        assert event_types.count("focus_group_members_removed") == 1
+        assert "focus_group_closed" in event_types
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_node_unassigned_session_time_is_derived_as_gap_not_assigned_timer():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = str(uuid4())
+    origin = datetime(2026, 12, 7, 9, tzinfo=timezone.utc)
+    async with factory() as db:
+        user = User(id=user_id, email=f"{user_id}@example.test", name="Unassigned",
+            password_hash="unused")
+        node_id = str(uuid4())
+        db.add_all([
+            user,
+            MemoryNode(id=node_id, owner_id=user_id, node_type="activity", title="Assigned"),
+        ])
+        await db.commit()
+        await service.start_session(db, user, SessionStart(mode="focus", title="Unclassified"),
+            origin)
+        await service.start_session(db, user, SessionStart(mode="background", node_id=node_id),
+            origin + timedelta(minutes=10))
+        metrics = await service.get_metrics(
+            db, user, origin, origin + timedelta(hours=1)
+        )
+        assert metrics["focusSeconds"] == 0
+        assert metrics["backgroundSeconds"] == 50 * 60
+        assert metrics["grossTrackedSeconds"] == 50 * 60
+        assert metrics["uniqueElapsedSeconds"] == 50 * 60
+        assert metrics["unassignedSeconds"] == 10 * 60
+        assert metrics["unassignedIntervals"] == [{
+            "start": origin.isoformat(),
+            "end": (origin + timedelta(minutes=10)).isoformat(),
+        }]
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_inactivity_review_resets_after_state_transition_and_invalid_actions_are_atomic():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = str(uuid4())
+    origin = datetime(2026, 12, 7, 9, tzinfo=timezone.utc)
+    async with factory() as db:
+        user = User(id=user_id, email=f"{user_id}@example.test", name="Safeguards",
+            password_hash="unused")
+        db.add(user)
+        await db.commit()
+        session_id = await service.start_session(
+            db, user, SessionStart(mode="focus"), origin
+        )
+        review_at = origin + timedelta(hours=3)
+        state = await service.get_tracking_state(
+            db, user, review_at, inactivity_threshold_seconds=60
+        )
+        assert state["sessions"][0]["inactivityReviewRecommended"] is True
+        await service.acknowledge_inactivity_review(db, user, session_id, review_at)
+        await service.transition(
+            db, user, session_id, "pause", at=review_at + timedelta(minutes=1)
+        )
+        with pytest.raises(ValueError):
+            await service.transition(
+                db, user, session_id, "pause", at=review_at + timedelta(minutes=2)
+            )
+        await service.transition(
+            db, user, session_id, "resume", "focus",
+            at=review_at + timedelta(minutes=3)
+        )
+        state = await service.get_tracking_state(
+            db, user, review_at + timedelta(minutes=5), inactivity_threshold_seconds=60
+        )
+        assert state["sessions"][0]["inactivityReviewRecommended"] is True
+        segments = list((await db.scalars(select(TrackingSegment).where(
+            TrackingSegment.session_id == session_id
+        ).order_by(TrackingSegment.started_at))).all())
+        assert len(segments) == 2
+        assert segments[0].ended_at == review_at + timedelta(minutes=1)
+        assert segments[1].ended_at is None
     await engine.dispose()
