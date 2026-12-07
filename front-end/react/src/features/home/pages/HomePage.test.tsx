@@ -9,7 +9,7 @@ const graph: HierarchyGraph = {
     { id: "activity", type: "activity", title: "Read a paper", description: null, properties: { checkpoint: "Section 2" }, status: null, createdAt: "2026-01-01", updatedAt: "2026-01-01" },
   ],
   relationships: [{ id: "r1", sourceId: "activity", targetId: "area", type: "part of" }],
-  sessions: [{ id: "s1", nodeId: "activity", title: "Read a paper", startedAt: new Date(Date.now() - 10 * 60_000).toISOString(), endedAt: null, createdAt: "2026-01-01", timerState: "active" }],
+  sessions: [{ id: "s1", nodeId: "activity", title: "Read a paper", startedAt: new Date(Date.now() - 10 * 60_000).toISOString(), endedAt: null, createdAt: "2026-01-01", timerState: "active", stateStartedAt: new Date(Date.now() - 10 * 60_000).toISOString(), accumulatedSeconds: 0 }],
 };
 
 describe("HomePage", () => {
