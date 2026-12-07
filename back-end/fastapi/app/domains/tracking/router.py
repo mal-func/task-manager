@@ -22,7 +22,13 @@ async def state(
     inactivity_threshold_seconds: int = Query(default=3600, ge=60, le=604800),
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
 ):
-    result = await service.get_tracking_state(db, user, inactivity_threshold_seconds=inactivity_threshold_seconds)\n    result["sessions"] = [item for item in result["sessions"] if item["status"] != "completed"]\n    return success(result)
+    result = await service.get_tracking_state(
+        db, user, inactivity_threshold_seconds=inactivity_threshold_seconds
+    )
+    result["sessions"] = [
+        item for item in result["sessions"] if item["status"] != "completed"
+    ]
+    return success(result)
 
 @router.get("/sessions")
 async def sessions(
