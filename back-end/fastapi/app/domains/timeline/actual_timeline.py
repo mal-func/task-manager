@@ -100,10 +100,14 @@ async def reconstruct_actual_timeline(db: AsyncSession, owner_id: str, from_at: 
         if not clipped:
             continue
         session = session_map.get(segment.session_id)
-        node = node_map.get(session.node_id) if session and session.node_id else None
+        # Null-node sessions are not a second timer for Unassigned. Their elapsed
+        # time is represented once by the derived unassigned complement below.
+        if session is None or session.node_id is None:
+            continue
+        node = node_map.get(session.node_id)
         intervals.append({
-            "id": segment.id, "sessionId": segment.session_id, "nodeId": node.id if node else None,
-            "title": node.title if node else (session.title if session else "Unclassified activity"),
+            "id": segment.id, "sessionId": segment.session_id, "nodeId": session.node_id,
+            "title": node.title if node else session.title,
             "nodeType": node.node_type if node else None,
             "breadcrumb": breadcrumb(node.id) if node else [], "mode": segment.mode,
             "start": clipped[0].isoformat().replace("+00:00", "Z"),
@@ -112,8 +116,7 @@ async def reconstruct_actual_timeline(db: AsyncSession, owner_id: str, from_at: 
             "originalEnd": _utc(raw_end).isoformat().replace("+00:00", "Z"),
             "isOpen": segment.ended_at is None,
         })
-        if session and session.node_id:
-            assigned.append(clipped)
+        assigned.append(clipped)
     state = await db.get(UserTrackingState, owner_id)
     boundary = _utc(state.tracking_started_at) if state and state.tracking_started_at else left
     unassigned_start = max(left, boundary)
@@ -130,11 +133,35 @@ async def reconstruct_actual_timeline(db: AsyncSession, owner_id: str, from_at: 
         "entityId": e.entity_id, "occurredAt": _utc(e.occurred_at).isoformat().replace("+00:00", "Z"),
         "metadata": e.metadata_json or {}} for e in [*tracking_events, *domain_events]]
     events.sort(key=lambda e: (e["occurredAt"], e["id"]))
+    # Paused intervals are explicit state transitions, not inferred from idle gaps.
+    pauses, open_pauses = [], {}
+    for event_item in events:
+        event_type = event_item["eventType"]
+        session_id = event_item.get("sessionId") or (event_item["entityId"] if event_item["entityType"] == "session" else None)
+        if not session_id:
+            continue
+        stamp = datetime.fromisoformat(event_item["occurredAt"].replace("Z", "+00:00"))
+        if event_type == "session_paused":
+            open_pauses[session_id] = stamp
+        elif event_type in {"session_resumed", "session_completed", "session_stopped"} and session_id in open_pauses:
+            pause_start = open_pauses.pop(session_id)
+            clipped_pause = _clip(pause_start, stamp, left, right)
+            if clipped_pause:
+                pauses.append({"sessionId": session_id,
+                    "start": clipped_pause[0].isoformat().replace("+00:00", "Z"),
+                    "end": clipped_pause[1].isoformat().replace("+00:00", "Z"), "kind": "paused"})
+    for session_id, pause_start in open_pauses.items():
+        clipped_pause = _clip(pause_start, as_of, left, effective_right)
+        if clipped_pause:
+            pauses.append({"sessionId": session_id,
+                "start": clipped_pause[0].isoformat().replace("+00:00", "Z"),
+                "end": clipped_pause[1].isoformat().replace("+00:00", "Z"), "kind": "paused", "isOpen": True})
     return {
         "from": left.isoformat().replace("+00:00", "Z"),
         "to": right.isoformat().replace("+00:00", "Z"),
         "asOf": as_of.isoformat().replace("+00:00", "Z"),
         "intervals": sorted(intervals, key=lambda x: (x["start"], x["id"])),
+        "pausedIntervals": sorted(pauses, key=lambda x: (x["start"], x["sessionId"])),
         "unassignedIntervals": [{"start": a.isoformat().replace("+00:00", "Z"),
             "end": b.isoformat().replace("+00:00", "Z")} for a, b in gaps],
         "events": events,
