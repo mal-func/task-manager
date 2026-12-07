@@ -1,0 +1,117 @@
+# Parallel implementation ownership
+
+Repository: mal-func/task-manager  
+Integration branch: feature/perosna-domain-architecture
+
+## Agent 0 — Architecture and integration
+
+Owns:
+- docs/architecture/**
+- app/main.py
+- app/core/**
+- app/shared/**
+- Alembic migrations
+- final integration and CI
+
+Deliverables: current-code audit, shared contracts, database/migration plan, route registration and cross-domain integration.
+
+## Agent 1 — Tracking
+
+Owns:
+- app/domains/tracking/**
+- tracking tests
+
+Must not edit migrations, core/shared, main.py, planning, recurrence, events, reminders, or frontend.
+
+## Agent 2 — Planning and recurrence
+
+Owns:
+- app/domains/planning/**
+- app/domains/recurrence/**
+- planning/recurrence tests
+
+Must not edit migrations, core/shared, main.py, tracking, events, reminders, or frontend.
+
+## Agent 3 — Events and timelines
+
+Owns:
+- app/domains/events/**
+- app/domains/timeline/**
+- event/timeline tests
+
+Must implement against the event and timeline contracts. Must not edit migrations, core/shared, main.py, tracking, planning, recurrence, reminders, or frontend.
+
+## Agent 4 — Reminders
+
+Owns:
+- app/domains/reminders/**
+- app/workers/reminder_worker.py
+- reminder tests
+
+Consumes occurrence contracts from planning/recurrence. Must not implement recurrence or edit migrations/core/shared/main.py.
+
+## Agent 5 — Hierarchy and navigation UI
+
+Owns:
+- front-end/react/src/features/home/**
+- front-end/react/src/features/hierarchy/**
+- front-end/react/src/features/explore/**
+- front-end/react/src/features/search/**
+- front-end/react/src/features/inbox/**
+- relevant navigation components and tests
+
+Uses shared API contracts or mock adapters. Must not edit backend files or tracking/planning/reminder UI.
+
+## Agent 6 — Tracking and planning UI
+
+Owns:
+- front-end/react/src/features/tracking/**
+- front-end/react/src/features/focus/**
+- front-end/react/src/features/planning/**
+- front-end/react/src/features/recurrence/**
+- front-end/react/src/features/reminders/**
+- front-end/react/src/features/timeline/**
+
+Uses shared API contracts or mock adapters. Must not edit backend files or Home/hierarchy/search navigation UI.
+
+## Shared-file rules
+
+Only Agent 0 edits:
+- app/main.py
+- Alembic migration files
+- shared database configuration and base metadata
+- shared auth/dependency infrastructure
+- cross-domain shared contracts under app/shared
+
+If an agent needs a shared contract change, it opens an issue/PR comment and waits for coordinator approval. Do not solve conflicts by copying or redefining a shared type.
+
+## Branch names
+
+- feature/perosna-domain-architecture — coordinator
+- feature/perosna-concurrent-tracking
+- feature/perosna-planning-recurrence
+- feature/perosna-events-timeline
+- feature/perosna-reminders
+- feature/perosna-hierarchy-ui
+- feature/perosna-planning-tracking-ui
+
+## Required PR checklist
+
+- Scope limited to owned paths.
+- No migration files unless explicitly assigned.
+- Unit tests added for domain rules.
+- Integration tests added for database/API behaviour.
+- Existing API behaviour preserved or adapter documented.
+- No destructive changes.
+- PR description documents contracts and integration steps.
+
+## Integration order
+
+1. Architecture/contracts.
+2. Tracking and planning/recurrence domain foundations.
+3. Event recorder and timeline integration.
+4. Reminder integration.
+5. Frontend workstreams.
+6. Full integration, migration tests, frontend tests/build, backend CI.
+
+Frontend agents can work in parallel using mocked responses before backend endpoints are merged.
