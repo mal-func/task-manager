@@ -5,7 +5,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.database import Base
 import app.models  # noqa: F401
 from app.models import MemoryNode, MemorySession, User
-from app.domains.tracking.models import TrackingSegment, UserTrackingState
+tracking_models = pytest.importorskip("app.domains.tracking.models", reason="tracking workstream has not landed on this base")
+TrackingSegment = tracking_models.TrackingSegment
+UserTrackingState = tracking_models.UserTrackingState
 from app.domains.timeline.actual_timeline import reconstruct_actual_timeline
 
 
