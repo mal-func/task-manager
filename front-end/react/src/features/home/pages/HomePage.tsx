@@ -124,8 +124,8 @@ export default function HomePage({ graph, onExplore, onCreate }: HomePageProps) 
             const node = graph.nodes.find((item) => item.id === session.nodeId);
             return <div key={session.id} className="flex items-start gap-3 px-4 py-3.5">
               <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#8aa18a]"/>
-              <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-[#3a443b]">{node?.title ?? session.title}</p><p className="mt-1 text-xs text-[#92998f]">{new Date(session.startedAt).toLocaleString()} {session.timerState === "paused" || session.status === "paused" ? "· paused" : session.timerState === "break" ? "· on break" : session.timerState === "active" || session.status === "focus" || session.status === "background" || !session.endedAt ? "· active" : "· completed"}</p>{session.notes && <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#727d70]">{session.notes}</p>}</div>
-              {!session.endedAt && session.timerState !== "paused" && <span className="shrink-0 text-xs font-medium text-[#71836f]">{ongoingDurationLabel(session)}</span>}
+              <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-[#3a443b]">{node?.title ?? session.title}</p><p className="mt-1 text-xs text-[#92998f]">{new Date(session.startedAt).toLocaleString()} {session.timerState === "paused" || session.status === "paused" ? "· paused" : session.timerState === "break" ? "· on break" : session.status === "focus" ? "· focus" : session.status === "background" ? "· background" : session.timerState === "active" || !session.endedAt ? "· active" : "· completed"}</p>{session.notes && <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#727d70]">{session.notes}</p>}</div>
+              {!session.endedAt && session.timerState !== "paused" && session.status !== "paused" && <span className="shrink-0 text-xs font-medium text-[#71836f]">{ongoingDurationLabel(session)}</span>}
             </div>;
           }) : <p className="p-5 text-sm text-[#92998f]">No engagement history recorded yet.</p>}
         </div>
