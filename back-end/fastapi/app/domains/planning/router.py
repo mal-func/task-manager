@@ -175,7 +175,7 @@ async def planning_calendar(
     query = select(PlanningSchedule).where(
         PlanningSchedule.owner_id == user.id,
         PlanningSchedule.status == "active",
-        or_(and_(datetime_window, date_window), deadline_window),
+        or_(and_(datetime_window, PlanningSchedule.planned_start_date.is_(None), PlanningSchedule.planned_end_date.is_(None)),\n            and_(date_window, PlanningSchedule.planned_start_at.is_(None), PlanningSchedule.planned_end_at.is_(None)),\n            deadline_window),
     )
     if scope_node_id:
         query = query.where(PlanningSchedule.node_id == scope_node_id)
