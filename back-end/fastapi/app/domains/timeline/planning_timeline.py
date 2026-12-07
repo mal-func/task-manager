@@ -71,10 +71,13 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
         if row.planned_start_date or row.planned_end_date:
             zone = ZoneInfo(row.timezone)
             local_from, local_to = left.astimezone(zone).date(), right.astimezone(zone).date()
-            return ((row.planned_start_date is None or row.planned_start_date <= local_to)
+            period_match = ((row.planned_start_date is None or row.planned_start_date <= local_to)
                 and (row.planned_end_date is None or row.planned_end_date >= local_from))
+            deadline = _utc(row.deadline_at)
+            return period_match or (deadline is not None and left <= deadline < right)
         start, end, deadline = _utc(row.planned_start_at), _utc(row.planned_end_at), _utc(row.deadline_at)
-        return ((start is None or start < right) and (end is None or end >= left)) or (deadline is not None and left <= deadline < right)
+        period_match = (start is None or start < right) and (end is None or end >= left)
+        return period_match or (deadline is not None and left <= deadline < right)
     schedules = [row for row in schedules if overlaps(row)]
     nodes_query = select(MemoryNode).where(MemoryNode.owner_id == owner_id)
     if scope_ids is not None:
@@ -150,7 +153,11 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
         for item in occurrences]
     unscheduled = []
     if include_unscheduled:
-        scheduled_nodes = {row.node_id for row in schedules} | {item.node_id for item in occurrences}
+        all_scheduled = set((await db.scalars(select(PlanningSchedule.node_id).where(
+            PlanningSchedule.owner_id == owner_id, PlanningSchedule.status == "active"))).all())
+        all_recurring = set((await db.scalars(select(RecurrenceRule.node_id).where(
+            RecurrenceRule.owner_id == owner_id, RecurrenceRule.status == "active"))).all())
+        scheduled_nodes = all_scheduled | all_recurring
         unscheduled = [{"id": node.id, "type": node.node_type, "title": node.title}
             for node in node_map.values() if node.id not in scheduled_nodes]
     return {"from": left.isoformat(), "to": right.isoformat(), "schedules": schedule_items,
