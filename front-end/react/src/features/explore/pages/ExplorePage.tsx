@@ -13,13 +13,14 @@ export interface ExplorePageProps {
 
 function elapsedSeconds(session: EngagementRecord): number {
   if (typeof session.accumulatedSeconds === "number") {
-    const stateStart = session.stateStartedAt ?? session.startedAt;
-    const currentActiveSeconds = session.timerState === "active"
+    const stateStart = session.currentStateSince ?? session.stateStartedAt ?? session.startedAt;
+    const isRunning = session.timerState === "active" || session.status === "focus" || session.status === "background";
+    const currentActiveSeconds = isRunning
       ? Math.max(0, (Date.now() - Date.parse(stateStart)) / 1000)
       : 0;
     return Math.max(0, session.accumulatedSeconds) + currentActiveSeconds;
   }
-  if (session.timerState === "paused" || session.timerState === "break") return 0;
+  if (session.timerState === "paused" || session.timerState === "break" || session.status === "paused") return 0;
   const end = session.endedAt ? Date.parse(session.endedAt) : Date.now();
   return Math.max(0, (end - Date.parse(session.startedAt)) / 1000);
 }
@@ -31,7 +32,7 @@ function durationLabel(seconds: number): string {
 
 function sessionDuration(session: EngagementRecord): string {
   const duration = durationLabel(elapsedSeconds(session));
-  if (session.timerState === "paused") return `Paused · ${duration}`;
+  if (session.timerState === "paused" || session.status === "paused") return `Paused · ${duration}`;
   if (session.timerState === "break") return `On break · ${duration}`;
   return session.endedAt ? duration : `${duration} tracked`;
 }
