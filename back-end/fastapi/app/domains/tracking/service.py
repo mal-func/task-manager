@@ -470,7 +470,8 @@ async def get_tracking_state(db: AsyncSession, user: User, at=None,
         elapsed = (max(0, int((at - utc(projection.current_state_since)).total_seconds()))
             if projection.current_state_since and projection.status in ACTIVE_MODES else 0)
         needs_review = (
-            projection.status in ACTIVE_MODES and not projection.persistent_background
+            projection.status in ACTIVE_MODES
+            and not (projection.status == "background" and projection.persistent_background)
             and elapsed >= inactivity_threshold_seconds
             and projection.inactivity_reviewed_at is None
         )
