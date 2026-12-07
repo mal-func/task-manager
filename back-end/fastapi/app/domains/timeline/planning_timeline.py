@@ -59,7 +59,7 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
     local_end = right.date() + timedelta(days=1)
     query = query.where(or_(
         and_(or_(PlanningSchedule.planned_start_at.is_(None), PlanningSchedule.planned_start_at < right),
-             or_(PlanningSchedule.planned_end_at.is_(None), PlanningSchedule.planned_end_at >= left),
+             or_(PlanningSchedule.planned_end_at.is_(None), PlanningSchedule.planned_end_at > left),
              or_(PlanningSchedule.planned_start_at.is_not(None), PlanningSchedule.planned_end_at.is_not(None))),
         and_(PlanningSchedule.planned_start_date.is_not(None), PlanningSchedule.planned_start_date <= local_end,
              or_(PlanningSchedule.planned_end_date.is_(None), PlanningSchedule.planned_end_date >= local_start)),
@@ -77,7 +77,7 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
             deadline = _utc(row.deadline_at)
             return period_match or (deadline is not None and left <= deadline < right)
         start, end, deadline = _utc(row.planned_start_at), _utc(row.planned_end_at), _utc(row.deadline_at)
-        period_match = (start is not None or end is not None) and (start is None or start < right) and (end is None or end >= left)
+        period_match = (start is not None or end is not None) and (start is None or start < right) and (end is None or end > left)
         return period_match or (deadline is not None and left <= deadline < right)
     schedules = [row for row in schedules if overlaps(row)]
     nodes_query = select(MemoryNode).where(MemoryNode.owner_id == owner_id)
@@ -115,7 +115,7 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
         occurrences_query = occurrences_query.where(TaskOccurrence.node_id.in_(scope_ids))
     occurrences_query = occurrences_query.where(or_(
         and_(TaskOccurrence.scheduled_start_at.is_not(None), TaskOccurrence.scheduled_start_at < right,
-             or_(TaskOccurrence.scheduled_end_at.is_(None), TaskOccurrence.scheduled_end_at >= left)),
+             or_(TaskOccurrence.scheduled_end_at.is_(None), TaskOccurrence.scheduled_end_at > left)),
         and_(TaskOccurrence.scheduled_date.is_not(None),
              TaskOccurrence.scheduled_date >= local_start, TaskOccurrence.scheduled_date <= local_end),
         and_(TaskOccurrence.deadline_at.is_not(None), TaskOccurrence.deadline_at >= left,
