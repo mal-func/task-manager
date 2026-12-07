@@ -9,7 +9,7 @@ from app.database import Base
 from app.models import User
 from app.domains.tracking.schemas import SessionStart, HistoricalSegment, SessionCorrection
 from app.domains.tracking import service
-from app.domains.tracking.models import TrackingCorrection, TrackingEvent, TrackingSegment, TrackingSessionState
+from app.domains.tracking.models import TrackingCorrection, TrackingSegment, TrackingSessionState
 
 @pytest.mark.asyncio
 async def test_concurrent_sessions_transitions_groups_and_metrics():
@@ -53,7 +53,7 @@ async def test_concurrent_sessions_transitions_groups_and_metrics():
 
 
 @pytest.mark.asyncio
-async def test_historical_correction_is_append_only_and_replaces_derived_duration():
+async def test_historical_correction_is_append_only_and_replaces_derived_duration(recorded_domain_events):
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
@@ -80,12 +80,10 @@ async def test_historical_correction_is_append_only_and_replaces_derived_duratio
             TrackingSegment.session_id == session_id))).all())
         corrections = list((await db.scalars(select(TrackingCorrection).where(
             TrackingCorrection.session_id == session_id))).all())
-        events = list((await db.scalars(select(TrackingEvent).where(
-            TrackingEvent.session_id == session_id))).all())
         metrics = await service.get_metrics(db, user, origin, origin + timedelta(hours=1))
         assert len(before) == len(after) == 1
         assert len(corrections) == 1
-        assert any(event.event_type == "session_corrected" for event in events)
+        assert any(event["event_type"] == "session_corrected" for event in recorded_domain_events)
         assert metrics["focusSeconds"] == 12 * 60
         assert metrics["grossTrackedSeconds"] == 12 * 60
     await engine.dispose()
