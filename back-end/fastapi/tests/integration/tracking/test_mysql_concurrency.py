@@ -1,6 +1,7 @@
 import asyncio
 import os
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -9,9 +10,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.database import Base
 import app.models  # noqa: F401 - register shared FK targets
-from app.domains.tracking.models import UserTrackingState
-from app.domains.tracking.service import _lock_user
-from app.models import User
+from app.domains.tracking import service
+from app.domains.tracking.models import TrackingSessionState, UserTrackingState
+from app.domains.tracking.schemas import SessionStart
+from app.models import MemorySession, User
 
 
 pytestmark = pytest.mark.skipif(
@@ -21,8 +23,8 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.mark.asyncio
-async def test_mysql8_serializes_concurrent_user_tracking_requests():
-    """Two independent requests must serialize on the owning users row."""
+async def test_mysql8_serializes_concurrent_tracking_start_requests():
+    """Concurrent requests for one user serialize and initialize state exactly once."""
     engine = create_async_engine(
         "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis",
         pool_size=5,
@@ -47,23 +49,39 @@ async def test_mysql8_serializes_concurrent_user_tracking_requests():
             )
             await db.commit()
 
-        async def request():
-            nonlocal active_critical_sections, max_critical_sections
-            async with factory() as db:
-                async with db.begin():
-                    state = await _lock_user(
-                        db, user_id, datetime.now(timezone.utc)
-                    )
-                    active_critical_sections += 1
-                    max_critical_sections = max(
-                        max_critical_sections, active_critical_sections
-                    )
-                    revision = state.revision
-                    await asyncio.sleep(0.1)
-                    state.revision = revision + 1
-                    active_critical_sections -= 1
+        original_lock_user = service._lock_user
 
-        await asyncio.gather(request(), request())
+        async def observed_lock_user(db, owner_id, now):
+            nonlocal active_critical_sections, max_critical_sections
+            state = await original_lock_user(db, owner_id, now)
+            active_critical_sections += 1
+            max_critical_sections = max(
+                max_critical_sections, active_critical_sections
+            )
+            try:
+                # Hold the transaction after acquiring the user lock so the second
+                # request must contend with it rather than running sequentially by luck.
+                await asyncio.sleep(0.1)
+            finally:
+                active_critical_sections -= 1
+            return state
+
+        service._lock_user = observed_lock_user
+        user = SimpleNamespace(id=user_id)
+
+        async def request(title):
+            async with factory() as db:
+                return await service.start_session(
+                    db,
+                    user,
+                    SessionStart(mode="focus", title=title),
+                    datetime.now(timezone.utc),
+                )
+
+        session_ids = await asyncio.gather(
+            request("Concurrent request A"),
+            request("Concurrent request B"),
+        )
 
         async with factory() as db:
             state_count = await db.scalar(
@@ -71,13 +89,27 @@ async def test_mysql8_serializes_concurrent_user_tracking_requests():
                 .select_from(UserTrackingState)
                 .where(UserTrackingState.user_id == user_id)
             )
+            session_count = await db.scalar(
+                select(func.count())
+                .select_from(MemorySession)
+                .where(MemorySession.owner_id == user_id)
+            )
+            projection_count = await db.scalar(
+                select(func.count())
+                .select_from(TrackingSessionState)
+                .where(TrackingSessionState.owner_id == user_id)
+            )
             state = await db.get(UserTrackingState, user_id)
 
+        assert len(set(session_ids)) == 2
         assert state_count == 1
+        assert session_count == 2
+        assert projection_count == 2
         assert state is not None
         assert state.revision == 2
         assert max_critical_sections == 1
     finally:
+        service._lock_user = original_lock_user
         async with engine.begin() as connection:
             await connection.run_sync(Base.metadata.drop_all)
         await engine.dispose()
