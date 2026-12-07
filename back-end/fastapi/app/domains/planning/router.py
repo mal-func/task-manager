@@ -159,15 +159,45 @@ async def planning_calendar(
 ):
     if from_at.tzinfo is None or to_at.tzinfo is None or to_at < from_at:
         raise HTTPException(400, detail=("VALIDATION_ERROR", "from and to must be offset-aware and ordered."))
+    from sqlalchemy import and_, or_
+
+    datetime_window = and_(
+        or_(PlanningSchedule.planned_start_at.is_(None), PlanningSchedule.planned_start_at <= to_at),
+        or_(PlanningSchedule.planned_end_at.is_(None), PlanningSchedule.planned_end_at >= from_at),
+        or_(PlanningSchedule.planned_start_at.is_not(None), PlanningSchedule.planned_end_at.is_not(None)),
+    )
+    date_window = and_(
+        or_(PlanningSchedule.planned_start_date.is_(None), PlanningSchedule.planned_start_date <= to_at.date()),
+        or_(PlanningSchedule.planned_end_date.is_(None), PlanningSchedule.planned_end_date >= from_at.date()),
+        or_(PlanningSchedule.planned_start_date.is_not(None), PlanningSchedule.planned_end_date.is_not(None)),
+    )
+    deadline_window = PlanningSchedule.deadline_at.between(from_at, to_at)
     query = select(PlanningSchedule).where(
         PlanningSchedule.owner_id == user.id,
         PlanningSchedule.status == "active",
+        or_(and_(datetime_window, date_window), deadline_window),
     )
     if scope_node_id:
         query = query.where(PlanningSchedule.node_id == scope_node_id)
-    rows = await db.scalars(query.order_by(PlanningSchedule.planned_start_at, PlanningSchedule.planned_start_date))
+    rows = list(await db.scalars(query.order_by(PlanningSchedule.planned_start_at, PlanningSchedule.planned_start_date)))
+    unscheduled = []
+    if include_unscheduled:
+        scheduled_node_ids = select(PlanningSchedule.node_id).where(
+            PlanningSchedule.owner_id == user.id, PlanningSchedule.status == "active"
+        )
+        nodes_query = select(MemoryNode).where(
+            MemoryNode.owner_id == user.id,
+            MemoryNode.node_type.in_(["life_area", "activity", "subject", "pursuit", "action", "task"]),
+            MemoryNode.id.not_in(scheduled_node_ids),
+        )
+        if scope_node_id:
+            nodes_query = nodes_query.where(MemoryNode.id == scope_node_id)
+        unscheduled = [
+            {"id": node.id, "type": node.node_type, "title": node.title}
+            for node in await db.scalars(nodes_query.order_by(MemoryNode.title))
+        ]
     return success({
         "from": iso(from_at), "to": iso(to_at),
         "schedules": [schedule_data(row) for row in rows],
-        "includeUnscheduled": include_unscheduled,
+        "unscheduledNodes": unscheduled,
     })
