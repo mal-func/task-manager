@@ -19,7 +19,7 @@ describe("HomePage", () => {
     expect(screen.getByText("Recently engaged")).toBeInTheDocument();
     expect(screen.getAllByText("Read a paper").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("Research")).toBeInTheDocument();
-    expect(screen.getByText(/1 session · \d+m gross/)).toBeInTheDocument();
+    expect(screen.getByText(/1 session · \d+m focus tracked/)).toBeInTheDocument();
     expect(screen.getByText(/\d+m tracked/)).toBeInTheDocument();
   });
   it("opens a life area when its summary row is selected", () => {
