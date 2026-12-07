@@ -123,3 +123,12 @@ def test_tracking_request_schemas_accept_shared_camel_case_contract():
     assert payload.focus_group_id == group_id
     assert payload.persistent_background is True
     assert FocusGroupMembers.model_validate({"sessionIds": [session_id]}).session_ids == [session_id]
+
+
+
+def test_unassigned_elapsed_is_zero_before_tracking_has_started():
+    from app.domains.tracking.engine import unassigned_intervals
+
+    metrics = duration_metrics([], T0, T0 + timedelta(hours=1), None)
+    assert metrics["unassignedSeconds"] == 0
+    assert unassigned_intervals([], T0, T0 + timedelta(hours=1), None) == []
