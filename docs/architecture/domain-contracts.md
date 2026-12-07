@@ -109,7 +109,7 @@ Conceptual fields:
     idempotencyKey: string | null
     requestHash: SHA-256 hex | null
 
-All schedule fields are optional except the owning node and schedule identity. Date-only schedules must be representable without inventing a time. Do not force schedules onto every task.
+Schedule identity and owner are required. nodeId is required for period, time_block and deadline schedules, and null only for user-level availability. Date-only schedules must be representable without inventing a time. Do not force schedules onto every task.
 
 Core endpoints:
 - GET /planning/schedules?from=&to=&nodeId=
