@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { ApiError } from "@/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Compass, Home, Inbox, Search, X } from "lucide-react";
 import HomePage from "./HomePage";
@@ -13,13 +14,13 @@ import { lifeAreas } from "@/features/hierarchy/model";
 type WorkspaceView = "home" | "explore" | "search" | "inbox";
 type CreateType = "life_area" | "subject" | "activity" | "action";
 
-function CreateDialog({ type, parent, areas, onClose, onSave, pending }: { type: CreateType; parent?: HierarchyNode; areas: HierarchyNode[]; onClose: () => void; onSave: (input: { type: CreateType; title: string; description: string; parentId: string; category: string }) => void; pending: boolean }) {
+function CreateDialog({ type, parent, areas, nodes, onClose, onSave, pending }: { type: CreateType; parent?: HierarchyNode; areas: HierarchyNode[]; nodes: HierarchyNode[]; onClose: () => void; onSave: (input: { type: CreateType; title: string; description: string; parentId: string; category: string }) => void; pending: boolean }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [parentId, setParentId] = useState(parent?.id ?? "");
   const [category, setCategory] = useState(parent && typeof parent.properties.category === "string" ? parent.properties.category : "other");
   const labels: Record<CreateType, string> = { life_area: "Life area", subject: "Subject / pursuit", activity: "Activity", action: "Action / task" };
-  const choices = type === "subject" || type === "activity" ? areas : type === "action" ? areas : [];
+  const choices = type === "subject" || type === "activity" ? areas : type === "action" ? nodes.filter((node) => node.type === "activity") : [];
   return <div className="fixed inset-0 z-50 grid place-items-center bg-[#1f2a2066] p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <form onSubmit={(event) => { event.preventDefault(); onSave({ type, title: title.trim(), description, parentId, category }); }} className="relative w-full max-w-lg space-y-4 rounded-2xl bg-white p-6 shadow-2xl">
       <button type="button" onClick={onClose} aria-label="Close dialog" className="absolute right-4 top-4 rounded-lg p-2 text-[#899187] hover:bg-[#f3f5f1]"><X size={17}/></button>
@@ -65,7 +66,10 @@ export default function WorkspacePage() {
   });
 
   if (query.isPending) return <div className="grid min-h-[60vh] place-items-center text-sm text-[#899187]">Loading your memory…</div>;
-  if (query.isError || !graph) return <div className="mx-auto max-w-xl p-10 text-center"><h1 className="font-[Manrope] text-xl font-bold text-[#354137]">Couldn't load your memory</h1><p className="mt-2 text-sm text-[#92998f]">Your records are unchanged. Try loading them again.</p><button onClick={() => query.refetch()} className="mt-4 rounded-lg bg-[#506b59] px-4 py-2 text-xs font-semibold text-white">Retry</button></div>;
+  if (query.isError || !graph) {
+    const permissionDenied = query.error instanceof ApiError && query.error.statusCode === 403;
+    return <div className="mx-auto max-w-xl p-10 text-center"><h1 className="font-[Manrope] text-xl font-bold text-[#354137]">{permissionDenied ? "You don't have access to this workspace" : "Couldn't load your memory"}</h1><p className="mt-2 text-sm text-[#92998f]">{permissionDenied ? "Your account does not have permission to read these records. Ask an administrator to review your access." : "Your records are unchanged. Try loading them again."}</p>{!permissionDenied && <button onClick={() => query.refetch()} className="mt-4 rounded-lg bg-[#506b59] px-4 py-2 text-xs font-semibold text-white">Retry</button>}</div>;
+  }
 
   function openNode(node: HierarchyNode) { const target = ["action", "task"].includes(node.type) ? graph.nodes.find((candidate) => candidate.type === "activity" && graph.relationships.some((edge) => edge.type === "part of" && edge.sourceId === node.id && edge.targetId === candidate.id)) ?? node : node; setInitialNode(target); setView("explore"); }
   const nav = [{ id: "home" as const, label: "Home", icon: Home }, { id: "explore" as const, label: "Explore", icon: Compass }, { id: "inbox" as const, label: "Inbox", icon: Inbox }];
@@ -80,6 +84,6 @@ export default function WorkspacePage() {
     {view === "explore" && <ExplorePage key={initialNode?.id ?? "root"} graph={graph} initialNode={initialNode} onCreate={(type, parent) => setCreateState({ type, parent })} onOpenNode={openNode}/>}
     {view === "search" && <SearchPage graph={graph} query={globalQuery} onQueryChange={setGlobalQuery} onOpen={(node) => { setGlobalQuery(""); openNode(node); }}/>}
     {view === "inbox" && <InboxPage graph={graph} onOpen={openNode} onAssign={(node, parent) => assign.mutate({ node, parent })}/>}
-    {createState && <CreateDialog type={createState.type} parent={createState.parent} areas={areas} pending={create.isPending} onClose={() => setCreateState(null)} onSave={(input) => create.mutate({ ...input, type: createState.type, parentId: createState.parent?.id ?? input.parentId })}/>}
+    {createState && <CreateDialog type={createState.type} parent={createState.parent} areas={areas} nodes={graph.nodes} pending={create.isPending} onClose={() => setCreateState(null)} onSave={(input) => create.mutate({ ...input, type: createState.type, parentId: createState.parent?.id ?? input.parentId })}/>}
   </div>;
 }
