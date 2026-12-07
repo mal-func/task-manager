@@ -129,7 +129,7 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
             zone = ZoneInfo(rule.timezone) if rule else timezone.utc
             date_match = left.astimezone(zone).date() <= item.scheduled_date <= (right - timedelta(microseconds=1)).astimezone(zone).date()
         start, end, deadline = _utc(item.scheduled_start_at), _utc(item.scheduled_end_at), _utc(item.deadline_at)
-        instant_match = start is not None and start < right and (end is None or end >= left)
+        instant_match = start is not None and start < right and (end is None or end > left)
         deadline_match = deadline is not None and left <= deadline < right
         return date_match or instant_match or deadline_match
     rule_ids = {item.recurrence_rule_id for item in occurrences if item.recurrence_rule_id}
