@@ -80,15 +80,15 @@ The domain routers are intentionally not registered in main.py, and domain model
 
 Both routers use the shared authenticated-user and CSRF dependencies. No frontend or main application files are changed in this workstream.
 
-## Contract questions / implementation proposals for coordinator review
+## Contract decisions confirmed for integration
 
-The shared contract leaves several semantics open. The current implementation makes these explicit, reversible choices; they should be confirmed before clients depend on them:
-
-1. **Availability semantics:** there is no availability-specific schedule kind or recurrence target in the contract. Broad availability windows can currently be stored as period schedules and exact windows as time_block schedules, but the API cannot distinguish availability from planned commitment or enforce free/busy constraints. A dedicated availability discriminator or separate user-level availability contract is needed if that distinction is required.
-2. **Custom recurrence:** implemented as an interval in weeks plus required byWeekday values (0=Monday through 6=Sunday). weekly uses the same weekday convention; when omitted it defaults to the weekday of startDate.
-3. **Monthly recurrence:** anchored to the day number of startDate; if a month lacks that day, the occurrence is clamped to that month's final day (e.g. Jan 31 -> Feb 28/29 -> Mar 31).
-4. **DST wall times:** ambiguous fall-back times select the earlier offset (fold 0); nonexistent spring-forward times shift forward to the first valid local minute. If the product prefers skipping nonexistent times or choosing the later fold, the resolver policy should change before release.
-5. **Date-only reminders:** a date-only occurrence has no exact fireAt. Reminders must choose an explicit delivery instant rather than assuming a time of day.
+1. **Availability:** a separate user-level schedule kind with null nodeId and complete date-only or timed boundaries. It is not a planned commitment and does not affect tracking.
+2. **Creation idempotency:** both creation POSTs require Idempotency-Key and persist its owner-scoped value plus normalized-request SHA-256. Matching retries replay the resource; mismatched payload reuse returns 409.
+3. **Calendar scope:** scopeNodeId includes the selected node and transitive primary descendants. part of is child-source to parent-target; contains is parent-source to child-target. Cross-links are excluded.
+4. **Weekday numbering:** Monday=0 through Sunday=6. Weekly rules default to startDate's weekday; custom rules require weekdays and use interval weeks anchored to startDate's week.
+5. **Monthly recurrence:** anchor to startDate's day number and clamp to each month's final day when needed (Jan 31 -> Feb 28/29 -> Mar 31).
+6. **DST resolution:** ambiguous fall-back wall times choose the earlier offset (fold=0); nonexistent spring-forward times shift forward to the first valid local minute.
+7. **Date-only reminders:** no instant is implied. The reminder must supply an explicit fireAt; never default to midnight.
 
 ## Tests
 
