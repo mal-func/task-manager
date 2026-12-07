@@ -46,10 +46,37 @@ def merged_schedule_payload(schedule: PlanningSchedule, changes: dict) -> Schedu
 
 
 async def get_scope_node_ids(db: AsyncSession, owner_id: str, scope_node_id: str) -> set[str]:
-    """Validate a calendar scope; descendant traversal awaits a shared edge contract."""
+    """Return the selected node and its primary descendants (never cross-links)."""
     root = await db.scalar(select(MemoryNode.id).where(
         MemoryNode.id == scope_node_id, MemoryNode.owner_id == owner_id
     ))
     if root is None:
         raise LookupError("Scope node not found.")
-    return {root}
+
+    from app.models import MemoryRelationship
+
+    rows = await db.execute(select(
+        MemoryRelationship.source_node_id,
+        MemoryRelationship.target_node_id,
+        MemoryRelationship.relationship_type,
+    ).where(
+        MemoryRelationship.owner_id == owner_id,
+        MemoryRelationship.relationship_type.in_(["part of", "contains"]),
+    ))
+    children_by_parent: dict[str, set[str]] = {}
+    for source_id, target_id, relationship_type in rows:
+        parent_id, child_id = (
+            (target_id, source_id) if relationship_type == "part of"
+            else (source_id, target_id)
+        )
+        children_by_parent.setdefault(parent_id, set()).add(child_id)
+
+    descendants = {root}
+    frontier = [root]
+    while frontier:
+        parent_id = frontier.pop()
+        for child_id in children_by_parent.get(parent_id, set()):
+            if child_id not in descendants:
+                descendants.add(child_id)
+                frontier.append(child_id)
+    return descendants
