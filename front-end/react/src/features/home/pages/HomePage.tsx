@@ -9,13 +9,14 @@ function durationLabel(seconds: number): string {
 
 function elapsedSeconds(session: EngagementRecord, now: number): number {
   if (typeof session.accumulatedSeconds === "number") {
-    const stateStart = session.stateStartedAt ?? session.startedAt;
-    const currentActiveSeconds = session.timerState === "active"
+    const stateStart = session.currentStateSince ?? session.stateStartedAt ?? session.startedAt;
+    const isRunning = session.timerState === "active" || session.status === "focus" || session.status === "background";
+    const currentActiveSeconds = isRunning
       ? Math.max(0, (now - Date.parse(stateStart)) / 1000)
       : 0;
     return Math.max(0, session.accumulatedSeconds) + currentActiveSeconds;
   }
-  if (session.timerState === "paused" || session.timerState === "break") return 0;
+  if (session.timerState === "paused" || session.timerState === "break" || session.status === "paused") return 0;
   const end = session.endedAt ? Date.parse(session.endedAt) : now;
   return Math.max(0, (end - Date.parse(session.startedAt)) / 1000);
 }
@@ -119,7 +120,7 @@ export default function HomePage({ graph, onExplore, onCreate }: HomePageProps) 
             const node = graph.nodes.find((item) => item.id === session.nodeId);
             return <div key={session.id} className="flex items-start gap-3 px-4 py-3.5">
               <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#8aa18a]"/>
-              <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-[#3a443b]">{node?.title ?? session.title}</p><p className="mt-1 text-xs text-[#92998f]">{new Date(session.startedAt).toLocaleString()} {session.timerState === "paused" ? "· paused" : session.timerState === "break" ? "· on break" : session.timerState === "active" || !session.endedAt ? "· active" : "· completed"}</p>{session.notes && <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#727d70]">{session.notes}</p>}</div>
+              <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-[#3a443b]">{node?.title ?? session.title}</p><p className="mt-1 text-xs text-[#92998f]">{new Date(session.startedAt).toLocaleString()} {session.timerState === "paused" || session.status === "paused" ? "· paused" : session.timerState === "break" ? "· on break" : session.timerState === "active" || session.status === "focus" || session.status === "background" || !session.endedAt ? "· active" : "· completed"}</p>{session.notes && <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#727d70]">{session.notes}</p>}</div>
               {!session.endedAt && session.timerState !== "paused" && <span className="shrink-0 text-xs font-medium text-[#71836f]">{durationLabel(elapsedSeconds(session, Date.now()))} tracked</span>}
             </div>;
           }) : <p className="p-5 text-sm text-[#92998f]">No engagement history recorded yet.</p>}
