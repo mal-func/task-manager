@@ -152,9 +152,10 @@ async def remove_member(group_id: str, session_id: str, user: User = Depends(get
 
 @router.post("/focus-groups/{group_id}/close")
 async def close_group(group_id: str, user: User = Depends(get_current_user),
-    _csrf: None = Depends(require_csrf), db: AsyncSession = Depends(get_db)):
+    _csrf: None = Depends(require_csrf), db: AsyncSession = Depends(get_db),
+    key: str | None = Header(default=None, alias="Idempotency-Key")):
     try:
-        await service.close_focus_group(db, user, group_id)
+        await service.close_focus_group(db, user, group_id, idempotency_key=key)
     except (LookupError, ValueError) as exc:
         _raise(exc)
     return success({"focusGroupId": group_id, "closed": True})
@@ -168,9 +169,12 @@ async def metrics(start: datetime = Query(alias="from"), end: datetime = Query(a
 
 @router.post("/sessions/{session_id}/review")
 async def review_session(session_id: str, user: User = Depends(get_current_user),
-    _csrf: None = Depends(require_csrf), db: AsyncSession = Depends(get_db)):
+    _csrf: None = Depends(require_csrf), db: AsyncSession = Depends(get_db),
+    key: str | None = Header(default=None, alias="Idempotency-Key")):
     try:
-        await service.acknowledge_inactivity_review(db, user, session_id)
+        await service.acknowledge_inactivity_review(
+            db, user, session_id, idempotency_key=key
+        )
     except (LookupError, ValueError) as exc:
         _raise(exc)
     return success({"sessionId": session_id, "reviewed": True})
