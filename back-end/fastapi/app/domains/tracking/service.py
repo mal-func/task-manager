@@ -189,6 +189,7 @@ async def start_session(db: AsyncSession, user: User, payload, at=None, idempote
                 id=str(uuid4()), owner_id=user.id, focus_group_id=payload.focus_group_id,
                 session_id=session.id, joined_at=at,
             ))
+            state.current_focus_group_id = payload.focus_group_id
         await _event(db, user.id, "session_started", session.id, at, session.id,
             {
                 "mode": payload.mode,
@@ -321,6 +322,8 @@ async def change_group_membership(
                     if session_id not in changed_ids:
                         changed_ids.append(session_id)
             else:
+                if existing and existing.focus_group_id != group_id:
+                    raise ValueError("Session belongs to a different focus group.")
                 if existing and existing.focus_group_id == group_id:
                     if at < utc(existing.joined_at):
                         raise ValueError("Membership cannot end before it starts.")
