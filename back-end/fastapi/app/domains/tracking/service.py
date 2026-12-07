@@ -32,14 +32,19 @@ async def _transaction(db: AsyncSession):
 async def _lock_user(db: AsyncSession, user_id: str, now: datetime) -> UserTrackingState:
     # Lock before initialization to serialize first-use and all subsequent transitions.
     await db.scalar(select(User.id).where(User.id == user_id).with_for_update())
-    state = await db.get(UserTrackingState, user_id)
+    # Use a locking/current read before deciding whether the state row exists.
+    # A request may already have established a REPEATABLE READ snapshot while loading
+    # its authenticated User; a plain db.get() here could then miss another request's
+    # committed initialization and attempt a duplicate insert.
+    state = await db.scalar(
+        select(UserTrackingState)
+        .where(UserTrackingState.user_id == user_id)
+        .with_for_update()
+    )
     if state is None:
         state = UserTrackingState(user_id=user_id, tracking_started_at=None, revision=0)
         db.add(state)
         await db.flush()
-    # Lock the dedicated state row for the duration of the transition transaction.
-    await db.scalar(select(UserTrackingState).where(
-        UserTrackingState.user_id == user_id).with_for_update())
     return state
 
 
