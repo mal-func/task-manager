@@ -466,3 +466,32 @@ async def test_historical_correction_rejects_overlaps_within_one_session(recorde
         assert projection.status == "completed"
         assert sum(event.event_type == "session_corrected" for event in recorded_domain_events) == 0
     await engine.dispose()
+
+
+
+@pytest.mark.asyncio
+async def test_open_segments_are_capped_at_one_server_as_of_time():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id, node_id = str(uuid4()), str(uuid4())
+    started_at = service.now_utc() - timedelta(minutes=30)
+    async with factory() as db:
+        user = User(id=user_id, email=f"{user_id}@example.test", name="As of",
+            password_hash="unused")
+        db.add_all([
+            user,
+            MemoryNode(id=node_id, owner_id=user_id, node_type="activity", title="Open work"),
+        ])
+        await db.commit()
+        await service.start_session(
+            db, user, SessionStart(mode="focus", node_id=node_id), started_at
+        )
+        metrics = await service.get_metrics(
+            db, user, started_at, started_at + timedelta(hours=1)
+        )
+        assert 29 * 60 <= metrics["focusSeconds"] < 40 * 60
+        assert metrics["uniqueElapsedSeconds"] == metrics["focusSeconds"]
+        assert metrics["asOf"]
+    await engine.dispose()
