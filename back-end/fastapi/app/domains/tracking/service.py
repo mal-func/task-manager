@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import MemoryNode, MemorySession, User
 from .engine import ACTIVE_MODES, duration_metrics, unassigned_intervals, validate_transition, utc
 from .models import (
-    FocusGroup, FocusGroupMembership, TrackingCorrection, TrackingEvent,
+    FocusGroup, FocusGroupMembership, TrackingCorrection,
     TrackingSegment, TrackingSessionState, UserTrackingState,
 )
 
@@ -43,23 +43,30 @@ async def _lock_user(db: AsyncSession, user_id: str, now: datetime) -> UserTrack
     return state
 
 
+async def _existing_event(db, owner_id, idempotency_key):
+    if not idempotency_key:
+        return None
+    from app.domains.events.repository import get_by_idempotency_key
+
+    return await get_by_idempotency_key(db, owner_id, idempotency_key)
+
+
 async def _event(db, owner_id, event_type, entity_id, occurred_at, session_id=None,
                  metadata=None, idempotency_key=None):
-    if idempotency_key:
-        existing = await db.scalar(select(TrackingEvent).where(
-            TrackingEvent.owner_id == owner_id,
-            TrackingEvent.idempotency_key == idempotency_key,
-        ))
-        if existing:
-            return existing
-    event = TrackingEvent(
-        id=str(uuid4()), owner_id=owner_id, event_type=event_type,
-        entity_type="session" if session_id else "focus_group", entity_id=entity_id,
-        session_id=session_id, occurred_at=occurred_at, metadata_json=metadata or {},
+    from app.domains.events.recorder import record_event
+
+    await record_event(
+        db,
+        owner_id=owner_id,
+        event_type=event_type,
+        entity_type="session" if session_id else "focus_group",
+        entity_id=entity_id,
+        occurred_at=occurred_at,
+        session_id=session_id,
+        node_id=(metadata or {}).get("nodeId"),
+        metadata=metadata or {},
         idempotency_key=idempotency_key,
     )
-    db.add(event)
-    return event
 
 
 async def _owned_session(db, user_id: str, session_id: str):
@@ -102,13 +109,9 @@ async def start_session(db: AsyncSession, user: User, payload, at=None, idempote
             raise ValueError("Persistent tracking is only valid for Background sessions.")
         if state.tracking_started_at is None:
             state.tracking_started_at = at
-        if idempotency_key:
-            prior = await db.scalar(select(TrackingEvent).where(
-                TrackingEvent.owner_id == user.id,
-                TrackingEvent.idempotency_key == idempotency_key,
-            ))
-            if prior and prior.session_id:
-                return prior.session_id
+        prior = await _existing_event(db, user.id, idempotency_key)
+        if prior and prior.session_id:
+            return prior.session_id
         if payload.node_id:
             node = await db.scalar(select(MemoryNode).where(
                 MemoryNode.id == payload.node_id, MemoryNode.owner_id == user.id))
@@ -155,12 +158,9 @@ async def transition(db: AsyncSession, user: User, session_id: str, action: str,
     async with _transaction(db):
         state = await _lock_user(db, user.id, at)
         session, projection = await _owned_session(db, user.id, session_id)
-        if idempotency_key:
-            prior = await db.scalar(select(TrackingEvent).where(
-                TrackingEvent.owner_id == user.id,
-                TrackingEvent.idempotency_key == idempotency_key))
-            if prior:
-                return session.id
+        prior = await _existing_event(db, user.id, idempotency_key)
+        if prior:
+            return session.id
         next_status = validate_transition(projection.status, action, mode)
         await _close_segment(db, user.id, session.id, at)
         if next_status in ACTIVE_MODES:
@@ -193,12 +193,9 @@ async def create_focus_group(db: AsyncSession, user: User, title=None, at=None, 
     at = utc(at or now_utc())
     async with _transaction(db):
         state = await _lock_user(db, user.id, at)
-        if idempotency_key:
-            prior = await db.scalar(select(TrackingEvent).where(
-                TrackingEvent.owner_id == user.id,
-                TrackingEvent.idempotency_key == idempotency_key))
-            if prior and prior.entity_type == "focus_group":
-                return prior.entity_id
+        prior = await _existing_event(db, user.id, idempotency_key)
+        if prior and prior.entity_type == "focus_group":
+            return prior.entity_id
         group = FocusGroup(id=str(uuid4()), owner_id=user.id, title=title,
             started_at=at, ended_at=None)
         db.add(group)
@@ -272,9 +269,8 @@ async def correct_session(db: AsyncSession, user: User, session_id: str, payload
     async with _transaction(db):
         state = await _lock_user(db, user.id, at)
         session, projection = await _owned_session(db, user.id, session_id)
-        if idempotency_key and await db.scalar(select(TrackingEvent).where(
-            TrackingEvent.owner_id == user.id, TrackingEvent.idempotency_key == idempotency_key
-        )):
+        prior = await _existing_event(db, user.id, idempotency_key)
+        if prior:
             return session.id
         if projection.status in ACTIVE_MODES:
             await _close_segment(db, user.id, session.id, at)
