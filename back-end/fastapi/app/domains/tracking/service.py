@@ -312,11 +312,12 @@ async def change_group_membership(
                     projection.focus_group_id = None
                     if session_id not in changed_ids:
                         changed_ids.append(session_id)
-        if changed_ids:
+        if changed_ids or idempotency_key:
             await _event(
                 db, user.id, event_type, group_id, at,
                 metadata={"sessionIds": changed_ids}, idempotency_key=idempotency_key,
             )
+        if changed_ids:
             state.revision += 1
 
 
