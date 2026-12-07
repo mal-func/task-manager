@@ -36,7 +36,7 @@ def occurrence_dates(rule: RecurrenceRule, start: date, end: date):
 
 
 def occurrence_key_for(rule: RecurrenceRule, day: date) -> str:
-    local_time = rule.local_time[:5] if rule.local_time else "date"
+    local_time = time.fromisoformat(rule.local_time).isoformat(timespec="seconds") if rule.local_time else "date"
     return f"{day.isoformat()}T{local_time}[{rule.timezone}]"
 
 
