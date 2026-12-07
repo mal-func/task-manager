@@ -10,7 +10,7 @@ from app.database import get_db
 from app.dependencies import get_current_user, require_csrf
 from app.domains.recurrence.models import RecurrenceRule, TaskOccurrence
 from app.domains.recurrence.schemas import OccurrencePatch, RecurrenceRuleCreate, RecurrenceRulePatch
-from app.domains.recurrence.service import mark_overdue, materialize_occurrences
+from app.domains.recurrence.service import (\n    make_rescheduled_occurrence, mark_overdue, materialize_occurrences,\n    transition_occurrence_status,\n)
 from app.models import MemoryNode, User
 from app.responses import success
 
@@ -229,33 +229,19 @@ async def update_occurrence(
     changes = payload.model_dump(exclude_unset=True)
     reschedule_fields = {"scheduled_date", "scheduled_start_at", "scheduled_end_at", "deadline_at"}
     if reschedule_fields.intersection(changes):
-        if item.status in {"completed", "skipped", "dismissed", "rescheduled"}:
-            raise HTTPException(409, detail=("OCCURRENCE_CLOSED", "This occurrence can no longer be rescheduled."))
-        replacement = TaskOccurrence(
-            id=str(uuid4()), owner_id=item.owner_id, recurrence_rule_id=item.recurrence_rule_id,
-            node_id=item.node_id, schedule_id=item.schedule_id,
-            occurrence_key=f"rescheduled:{item.id}",
-            scheduled_date=changes.get("scheduled_date", item.scheduled_date),
-            scheduled_start_at=changes.get("scheduled_start_at", item.scheduled_start_at),
-            scheduled_end_at=changes.get("scheduled_end_at", item.scheduled_end_at),
-            deadline_at=changes.get("deadline_at", item.deadline_at),
-            status="pending", rescheduled_from_occurrence_id=item.id,
-        )
-        for field in ("scheduled_start_at", "scheduled_end_at", "deadline_at"):
-            value = getattr(replacement, field)
-            if value is not None and value.tzinfo is None:
-                raise HTTPException(400, detail=("VALIDATION_ERROR", f"{field} must include a UTC offset."))
-        item.status = "rescheduled"
+        try:
+            replacement = make_rescheduled_occurrence(item, **changes)
+        except ValueError as exc:
+            raise HTTPException(409, detail=("OCCURRENCE_CLOSED", str(exc))) from None
         db.add(replacement)
         await db.commit()
         await db.refresh(replacement)
-        return success({"occurrence": occurrence_data(replacement), "rescheduledFromOccurrenceId": item.id}, status_code=200)
+        return success({"occurrence": occurrence_data(replacement), "rescheduledFromOccurrenceId": item.id})
     if "status" in changes:
-        next_status = changes["status"]
-        if item.status in {"completed", "skipped", "dismissed", "rescheduled"} and next_status != item.status:
-            raise HTTPException(409, detail=("OCCURRENCE_CLOSED", "A closed occurrence cannot change state."))
-        item.status = next_status
-        item.completed_at = utc_now() if next_status == "completed" else None
+        try:
+            transition_occurrence_status(item, changes["status"], utc_now())
+        except ValueError as exc:
+            raise HTTPException(409, detail=("OCCURRENCE_CLOSED", str(exc))) from None
     item.updated_at = utc_now()
     await db.commit()
     await db.refresh(item)
