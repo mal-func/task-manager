@@ -24,7 +24,7 @@ Router: app.domains.planning.router.router (prefix /planning).
 - POST /planning/schedules — create a schedule.
 - PATCH /planning/schedules/{id} — update a schedule; validates the resulting full schedule.
 - DELETE /planning/schedules/{id} — cancel a schedule while retaining its historical row.
-- GET /planning/calendar?from=&to=&scopeNodeId=&includeUnscheduled= — range-filtered schedules in the selected node subtree and optionally nodes with no active schedule.
+- GET /planning/calendar?from=&to=&scopeNodeId=&includeUnscheduled= — range-filtered schedules for the exact selected node and optionally nodes with no active schedule.
 
 A period can represent a broad planned or availability window; a time_block represents an exact timed block; a deadline is an independent deadline and is not treated as a planned end. Multiple schedule rows per node are supported. Date-only boundaries remain SQL DATE values and are never coerced to midnight UTC.
 
@@ -93,3 +93,5 @@ Run from back-end/fastapi:
     pytest tests/test_planning_domain.py tests/test_recurrence_domain.py
 
 6. **Create-request idempotency:** section 1 recommends idempotency keys for retryable mutations, but section C defines no idempotency-key column or shared idempotency store for planning_schedules or recurrence_rules. Occurrence generation itself is protected by a unique rule/key constraint. Schedule/rule creation is not currently retry-idempotent; Agent 0 should provide a shared idempotency mechanism or approve persisted request-key fields before clients automatically retry those POSTs.
+
+7. **Calendar hierarchy scope:** the API contract names scopeNodeId but does not define whether it means the exact node or all descendants, and the shared schema does not define canonical parent/child relationshipType values or edge direction. The current implementation scopes to the exact owned node rather than guessing hierarchy traversal. Confirm subtree semantics and relationship vocabulary before expanding this behavior.
