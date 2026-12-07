@@ -13,7 +13,10 @@ const graph: HierarchyGraph = {
     { id: "r1", sourceId: "subject", targetId: "area", type: "part of" },
     { id: "r2", sourceId: "activity", targetId: "subject", type: "part of" },
   ],
-  sessions: [{ id: "s1", nodeId: "activity", title: "Read paper", startedAt: "2026-10-01T10:00:00Z", endedAt: "2026-10-01T11:00:00Z" }],
+  sessions: [
+    { id: "s1", nodeId: "activity", title: "Read paper", startedAt: "2026-10-01T10:00:00Z", endedAt: "2026-10-01T11:00:00Z" },
+    { id: "s2", nodeId: "activity", title: "Read paper", startedAt: new Date(Date.now() - 10 * 60_000).toISOString(), endedAt: null, createdAt: "2026-01-01", timerState: "active" },
+  ],
 };
 
 describe("ExplorePage", () => {
@@ -26,11 +29,12 @@ describe("ExplorePage", () => {
     expect(screen.getByText(/Actual engagement history/)).toBeInTheDocument();
   });
 
-  it("renders activity context and contextual action creation", () => {
+  it("renders activity context, ongoing duration, and contextual action creation", () => {
     const onCreate = vi.fn();
     render(<ExplorePage graph={graph} initialNode={graph.nodes[2]} onCreate={onCreate}/>);
     expect(screen.getByText("Where you left off")).toBeInTheDocument();
     expect(screen.getByText("Compare models")).toBeInTheDocument();
+    expect(screen.getByText(/10m elapsed/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Add action/i }));
     expect(onCreate).toHaveBeenCalledWith("action", graph.nodes[2]);
   });
