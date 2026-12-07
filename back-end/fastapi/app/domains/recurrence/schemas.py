@@ -72,6 +72,12 @@ class RecurrenceRulePatch(APIModel):
             raise ValueError("localTime must be a wall-clock time without a timezone")
         return value
 
+    @model_validator(mode="after")
+    def reject_null_status(self):
+        if "status" in self.model_fields_set and self.status is None:
+            raise ValueError("status cannot be null")
+        return self
+
 
 class OccurrencePatch(APIModel):
     status: Literal["in_progress", "completed", "skipped", "dismissed"] | None = None
