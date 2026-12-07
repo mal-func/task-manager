@@ -70,6 +70,9 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests():
 
         async def request(title):
             async with factory() as db:
+                # Match get_current_user: authentication performs a normal read
+                # before the tracking service takes its user-level row lock.
+                await db.get(User, user_id)
                 return await service.start_session(
                     db,
                     user,
