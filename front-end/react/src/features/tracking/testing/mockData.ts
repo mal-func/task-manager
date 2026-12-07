@@ -1,4 +1,4 @@
-import type { ActualTimeline,FocusGroup,PlanningTimeline,RecurrenceRule,Reminder,Schedule,TrackingState } from "../contracts";
+import type { ActualTimeline,PlanningTimeline,RecurrenceRule,Reminder,Schedule,TrackingState } from "../contracts";
 const now=new Date().toISOString();
 export const mockTrackingState:TrackingState={serverNow:now,focusGroup:{id:"mock-group",title:"Afternoon work",status:"open",createdAt:now,closedAt:null,sessionIds:["reading","coding"]},sessions:[
 {id:"reading",nodeId:"mock-reading",title:"Read research papers",status:"focus",startedAt:new Date(Date.now()-48*60000).toISOString(),endedAt:null,currentStateSince:new Date(Date.now()-48*60000).toISOString(),focusGroupId:"mock-group",createdAt:now},

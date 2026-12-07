@@ -1,5 +1,5 @@
 import { useMemo,useState } from "react";
-import { Activity,CalendarDays,ChevronLeft,ChevronRight,Clock3,Headphones } from "lucide-react";
+import { Activity,CalendarDays,ChevronLeft,ChevronRight } from "lucide-react";
 import type { ActualTimeline,PlanningTimeline } from "../tracking/contracts";
 interface Props{actual:ActualTimeline;planned:PlanningTimeline;range:{from:string;to:string};onNavigate:(offset:number)=>void;onOpenNode?:(nodeId:string)=>void;}
 const labels=(from:string)=>Array.from({length:7},(_,i)=>{const d=new Date(from+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+i);return d.toLocaleDateString([],{weekday:"short",day:"numeric"});});
