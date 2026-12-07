@@ -1,0 +1,39 @@
+"""Planning domain operations shared by HTTP adapters and internal consumers."""
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.domains.planning.models import PlanningSchedule
+from app.domains.planning.schemas import ScheduleCreate
+from app.models import MemoryNode
+
+SCHEDULABLE_NODE_TYPES = frozenset({
+    "life_area", "activity", "subject", "pursuit", "action", "task",
+})
+
+
+async def get_schedulable_node(db: AsyncSession, owner_id: str, node_id: str) -> MemoryNode:
+    node = await db.scalar(select(MemoryNode).where(
+        MemoryNode.id == node_id, MemoryNode.owner_id == owner_id
+    ))
+    if node is None:
+        raise LookupError("Schedulable node not found.")
+    if node.node_type not in SCHEDULABLE_NODE_TYPES:
+        raise ValueError("This node type cannot be scheduled.")
+    return node
+
+
+def merged_schedule_payload(schedule: PlanningSchedule, changes: dict) -> ScheduleCreate:
+    """Validate a PATCH as a complete resulting schedule, not isolated fields."""
+    candidate = {
+        "node_id": schedule.node_id,
+        "schedule_kind": schedule.schedule_kind,
+        "planned_start_at": schedule.planned_start_at,
+        "planned_end_at": schedule.planned_end_at,
+        "planned_start_date": schedule.planned_start_date,
+        "planned_end_date": schedule.planned_end_date,
+        "deadline_at": schedule.deadline_at,
+        "target_duration_seconds": schedule.target_duration_seconds,
+        "timezone": schedule.timezone,
+    }
+    candidate.update({key: value for key, value in changes.items() if key != "status"})
+    return ScheduleCreate.model_validate(candidate)
