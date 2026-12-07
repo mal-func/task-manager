@@ -225,7 +225,14 @@ async def test_focus_group_membership_add_remove_close_and_event_audit(recorded_
             db, user, group_id, [session_id], True, origin + timedelta(minutes=2),
             idempotency_key="member-readd-once",
         )
-        await service.close_focus_group(db, user, group_id, origin + timedelta(minutes=3))
+        await service.close_focus_group(
+            db, user, group_id, origin + timedelta(minutes=3),
+            idempotency_key="group-close-once",
+        )
+        await service.close_focus_group(
+            db, user, group_id, origin + timedelta(minutes=4),
+            idempotency_key="group-close-once",
+        )
         projection = await db.get(TrackingSessionState, session_id)
         all_memberships = list((await db.scalars(select(FocusGroupMembership).where(
             FocusGroupMembership.session_id == session_id,
@@ -297,7 +304,13 @@ async def test_inactivity_review_resets_after_state_transition_and_invalid_actio
             db, user, review_at, inactivity_threshold_seconds=60
         )
         assert state["sessions"][0]["inactivityReviewRecommended"] is True
-        await service.acknowledge_inactivity_review(db, user, session_id, review_at)
+        await service.acknowledge_inactivity_review(
+            db, user, session_id, review_at, idempotency_key="review-once"
+        )
+        await service.acknowledge_inactivity_review(
+            db, user, session_id, review_at + timedelta(seconds=1),
+            idempotency_key="review-once",
+        )
         await service.transition(
             db, user, session_id, "pause", at=review_at + timedelta(minutes=1)
         )
