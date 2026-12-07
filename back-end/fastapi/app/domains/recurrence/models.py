@@ -17,6 +17,7 @@ class RecurrenceRule(Base):
     __table_args__ = (
         Index("ix_recurrence_rules_owner_node", "ownerId", "nodeId"),
         Index("ix_recurrence_rules_owner_status", "ownerId", "status"),
+        UniqueConstraint("ownerId", "idempotencyKey", name="uq_recurrence_rule_request_key"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
@@ -33,6 +34,8 @@ class RecurrenceRule(Base):
     duration_seconds: Mapped[int | None] = mapped_column("durationSeconds", Integer)
     reminder_offset_seconds: Mapped[int | None] = mapped_column("reminderOffsetSeconds", Integer)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    idempotency_key: Mapped[str | None] = mapped_column("idempotencyKey", String(128), nullable=True)
+    request_hash: Mapped[str | None] = mapped_column("requestHash", String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column("createdAt", DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column("updatedAt", DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
