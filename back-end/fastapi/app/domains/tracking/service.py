@@ -298,9 +298,11 @@ async def correct_session(db: AsyncSession, user: User, session_id: str, payload
         if prior:
             return session.id
         if projection.status in ACTIVE_MODES:
-            await _close_segment(db, user.id, session.id, at)
+            await _close_segment(db, user.id, session.id, at, required=True)
             projection.status = "paused"
             projection.current_state_since = None
+            projection.inactivity_reviewed_at = None
+            projection.revision += 1
         memberships = await db.scalars(select(FocusGroupMembership).where(
             FocusGroupMembership.owner_id == user.id,
             FocusGroupMembership.session_id == session.id,
@@ -315,6 +317,8 @@ async def correct_session(db: AsyncSession, user: User, session_id: str, payload
             start, end = utc(item.started_at), utc(item.ended_at)
             if end <= start or (previous_end and start < previous_end):
                 raise ValueError("Corrected segments must be positive and non-overlapping.")
+            if end > at:
+                raise ValueError("Corrected segments cannot extend beyond the correction timestamp.")
             normalized.append({"mode": item.mode, "startedAt": start.isoformat(),
                 "endedAt": end.isoformat()})
             previous_end = end
