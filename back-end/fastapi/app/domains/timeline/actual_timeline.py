@@ -66,7 +66,7 @@ async def reconstruct_actual_timeline(db: AsyncSession, owner_id: str, from_at: 
                     "mode": item["mode"], "started_at": datetime.fromisoformat(item["startedAt"]),
                     "ended_at": datetime.fromisoformat(item["endedAt"]),
                 })())
-    session_ids = {segment.session_id for segment in segments}
+    session_ids = {segment.session_id for segment in segments} | set(latest)
     sessions = list(await db.scalars(select(MemorySession).where(
         MemorySession.owner_id == owner_id, MemorySession.id.in_(session_ids or {""})
     )))
@@ -76,6 +76,23 @@ async def reconstruct_actual_timeline(db: AsyncSession, owner_id: str, from_at: 
         MemoryNode.owner_id == owner_id, MemoryNode.id.in_(node_ids or {""})
     )))
     node_map = {item.id: item for item in nodes}
+    from app.models import MemoryRelationship
+    edges = list(await db.execute(select(MemoryRelationship.relationship_type,
+        MemoryRelationship.source_node_id, MemoryRelationship.target_node_id).where(
+        MemoryRelationship.owner_id == owner_id,
+        MemoryRelationship.relationship_type.in_(["part of", "contains"]))))
+    parent_map = {}
+    for relationship_type, source_id, target_id in edges:
+        child, parent = (source_id, target_id) if relationship_type == "part of" else (target_id, source_id)
+        parent_map[child] = parent
+    def breadcrumb(node_id):
+        path, seen, current = [], set(), node_id
+        while current and current not in seen and current in node_map:
+            seen.add(current)
+            node = node_map[current]
+            path.append({"id": node.id, "type": node.node_type, "title": node.title})
+            current = parent_map.get(current)
+        return list(reversed(path))
     intervals, assigned = [], []
     for segment in segments:
         raw_end = segment.ended_at or as_of
@@ -87,7 +104,8 @@ async def reconstruct_actual_timeline(db: AsyncSession, owner_id: str, from_at: 
         intervals.append({
             "id": segment.id, "sessionId": segment.session_id, "nodeId": node.id if node else None,
             "title": node.title if node else (session.title if session else "Unclassified activity"),
-            "nodeType": node.node_type if node else None, "mode": segment.mode,
+            "nodeType": node.node_type if node else None,
+            "breadcrumb": breadcrumb(node.id) if node else [], "mode": segment.mode,
             "start": clipped[0].isoformat().replace("+00:00", "Z"),
             "end": clipped[1].isoformat().replace("+00:00", "Z"),
             "originalStart": _utc(segment.started_at).isoformat().replace("+00:00", "Z"),
