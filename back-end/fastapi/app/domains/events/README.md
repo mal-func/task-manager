@@ -2,7 +2,7 @@
 
 `record_event` is the only write boundary for canonical `domain_events`. It flushes into the caller's transaction and never commits. Call it from the same transaction as the state change being described. Pass the authoritative transition instant as `occurred_at`; `recorded_at` is database/server time. Retries with the same `(owner_id, idempotency_key)` return the existing event.
 
-Events are immutable. Corrections are new events (normally `session_corrected`) with metadata identifying the corrected record and the correction reason; never update or delete the original event. The ORM rejects normal instance updates/deletes. The integration migration must also provision `domain_events` with the indexes and unique idempotency constraint declared in `models.py`.
+Events are immutable. Corrections are new events (normally `session_corrected`) with metadata identifying the corrected record and the correction reason; never update or delete the original event. The ORM rejects normal instance updates/deletes. The integration migration must also provision `domain_events` with the indexes and unique idempotency constraint declared in `models.py`. This is the sole canonical event store; tracking-specific event tables are not read or written by this domain.
 
 ## Query contracts
 
@@ -17,4 +17,4 @@ All time ranges are half-open `[from,to)`, require offset-aware ISO-8601 instant
 
 ## Integration notes
 
-The existing tracking implementation writes to `tracking_domain_events`; event queries and timeline read models temporarily adapt those records so the initial tracking PR remains compatible. New producers should use `record_event` and the canonical `domain_events` table. Register `events.router` and `timeline.router` under `/api/v1` in the integration-owned `main.py`, import `DomainEvent` before metadata/migration inspection, and add the migration in the integration workstream. This branch intentionally does not edit those shared files or migrations.
+Tracking, planning and recurrence producers must call `record_event` from their owning domains in the same transaction as each state mutation. The timeline reads canonical `domain_events` for transitions/audit history and authoritative tracking segments plus correction overlays for actual elapsed intervals. Register `events.router` and `timeline.router` under `/api/v1` in the integration-owned `main.py`, import `DomainEvent` before metadata/migration inspection, and add the migration in the integration workstream. This branch intentionally does not edit those shared files or migrations.
