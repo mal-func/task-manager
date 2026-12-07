@@ -495,3 +495,38 @@ async def test_open_segments_are_capped_at_one_server_as_of_time():
         assert metrics["uniqueElapsedSeconds"] == metrics["focusSeconds"]
         assert metrics["asOf"]
     await engine.dispose()
+
+
+
+@pytest.mark.asyncio
+async def test_persistent_background_exemption_ends_when_session_enters_focus():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = str(uuid4())
+    origin = datetime(2026, 12, 7, 9, tzinfo=timezone.utc)
+    async with factory() as db:
+        user = User(id=user_id, email=f"{user_id}@example.test", name="Persistent",
+            password_hash="unused")
+        db.add(user)
+        await db.commit()
+        session_id = await service.start_session(
+            db, user,
+            SessionStart(mode="background", persistent_background=True),
+            origin,
+        )
+        state = await service.get_tracking_state(
+            db, user, origin + timedelta(hours=2), inactivity_threshold_seconds=60
+        )
+        assert state["sessions"][0]["inactivityReviewRecommended"] is False
+        await service.transition(
+            db, user, session_id, "set-mode", "focus",
+            at=origin + timedelta(hours=2),
+        )
+        state = await service.get_tracking_state(
+            db, user, origin + timedelta(hours=2, minutes=2),
+            inactivity_threshold_seconds=60,
+        )
+        assert state["sessions"][0]["inactivityReviewRecommended"] is True
+    await engine.dispose()
