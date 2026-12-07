@@ -7,6 +7,7 @@ import { ROUTE_SEGMENTS, ROUTES } from "@/routes/routeConfig";
 // Home, Explore, Search and Inbox are views composed inside this feature.
 const WorkspacePage = lazy(() => import("./pages/WorkspacePage"));
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const homeModule: FeatureModule = {
   segment: ROUTE_SEGMENTS.DASHBOARD,
   path: ROUTES.DASHBOARD,
