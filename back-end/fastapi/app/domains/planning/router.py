@@ -9,7 +9,49 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.dependencies import get_current_user, require_csrf
 from app.domains.planning.models import PlanningSchedule
-from app.domains.planning.schemas import ScheduleCreate, SchedulePatch
+from app.domains.planning.schemas import ScheduleCreate, SchedulePatch\nfrom app.domains.planning.service import get_schedulable_node, merged_schedule_payload
+from app.models import MemoryNode, User
+from app.responses import success
+
+router = APIRouter(prefix="/planning", tags=["planning"])
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def iso(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def schedule_data(item: PlanningSchedule) -> dict:
+    return {
+        "id": item.id, "nodeId": item.node_id, "scheduleKind": item.schedule_kind,
+        "plannedStartAt": iso(item.planned_start_at), "plannedEndAt": iso(item.planned_end_at),
+        "plannedStartDate": item.planned_start_date.isoformat() if item.planned_start_date else None,
+        "plannedEndDate": item.planned_end_date.isoformat() if item.planned_end_date else None,
+        "deadlineAt": iso(item.deadline_at), "targetDurationSeconds": item.target_duration_seconds,
+        "timezone": item.timezone, "status": item.status,
+        "createdAt": iso(item.created_at), "updatedAt": iso(item.updated_at),
+    }
+
+
+""Planning schedule CRUD and calendar read services."""
+from datetime import date, datetime, timezone
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.dependencies import get_current_user, require_csrf
+from app.domains.planning.models import PlanningSchedule
+from app.domains.planning.schemas import ScheduleCreate, SchedulePatch\nfrom app.domains.planning.service import get_schedulable_node, merged_schedule_payload
 from app.models import MemoryNode, User
 from app.responses import success
 
@@ -83,7 +125,7 @@ async def create_schedule(
     _csrf: None = Depends(require_csrf),
     db: AsyncSession = Depends(get_db),
 ):
-    await require_owned_node(db, user.id, payload.node_id)
+    try:\n        await get_schedulable_node(db, user.id, payload.node_id)\n    except LookupError as exc:\n        raise HTTPException(404, detail=("NOT_FOUND", str(exc))) from None\n    except ValueError as exc:\n        raise HTTPException(400, detail=("INVALID_SCHEDULE_TARGET", str(exc))) from None
     now = utc_now()
     values = payload.model_dump()
     item = PlanningSchedule(
@@ -109,16 +151,8 @@ async def update_schedule(
     if item is None:
         raise HTTPException(404, detail=("NOT_FOUND", "Planning schedule not found."))
     changes = payload.model_dump(exclude_unset=True)
-    candidate = {
-        "node_id": item.node_id, "schedule_kind": item.schedule_kind,
-        "planned_start_at": item.planned_start_at, "planned_end_at": item.planned_end_at,
-        "planned_start_date": item.planned_start_date, "planned_end_date": item.planned_end_date,
-        "deadline_at": item.deadline_at, "target_duration_seconds": item.target_duration_seconds,
-        "timezone": item.timezone,
-    }
-    candidate.update({key: value for key, value in changes.items() if key != "status"})
     try:
-        validated = ScheduleCreate.model_validate(candidate)
+        validated = merged_schedule_payload(item, changes)
     except Exception as exc:
         raise HTTPException(400, detail=("VALIDATION_ERROR", str(exc))) from None
     for key, value in validated.model_dump().items():
