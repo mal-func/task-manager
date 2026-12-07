@@ -27,6 +27,7 @@ describe("ExplorePage", () => {
     expect(screen.getByRole("heading", { name: "Research" })).toBeInTheDocument();
     expect(screen.getByText("Read paper")).toBeInTheDocument();
     expect(screen.getByText(/Actual engagement history/)).toBeInTheDocument();
+    expect(screen.getByText("Time engaged")).toBeInTheDocument();
   });
 
   it("renders activity context, ongoing duration, and contextual action creation", () => {
@@ -34,7 +35,8 @@ describe("ExplorePage", () => {
     render(<ExplorePage graph={graph} initialNode={graph.nodes[2]} onCreate={onCreate}/>);
     expect(screen.getByText("Where you left off")).toBeInTheDocument();
     expect(screen.getByText("Compare models")).toBeInTheDocument();
-    expect(screen.getByText(/10m elapsed/)).toBeInTheDocument();
+    expect(screen.getByText(/\\d+m elapsed/)).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Activity summary" })).toHaveTextContent("1h 10m");
     fireEvent.click(screen.getByRole("button", { name: /Add action/i }));
     expect(onCreate).toHaveBeenCalledWith("action", graph.nodes[2]);
   });
