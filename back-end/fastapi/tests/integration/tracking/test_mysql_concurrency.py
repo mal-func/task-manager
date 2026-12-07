@@ -23,7 +23,7 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.mark.asyncio
-async def test_mysql8_serializes_concurrent_tracking_start_requests():
+async def test_mysql8_serializes_concurrent_tracking_start_requests(recorded_domain_events):
     """Concurrent requests for one user serialize and initialize state exactly once."""
     engine = create_async_engine(
         "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis",
@@ -143,6 +143,8 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests():
         )).all())
         assert len(paused_segments) == 1
         assert paused_segments[0].ended_at is not None
+        assert sum(event.event_type == "session_started" for event in recorded_domain_events) == 5
+        assert sum(event.event_type == "session_paused" for event in recorded_domain_events) == 1
         assert max_critical_sections == 1
     finally:
         service._lock_user = original_lock_user
