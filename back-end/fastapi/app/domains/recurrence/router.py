@@ -183,14 +183,14 @@ async def list_occurrences(
     if to_date < from_date:
         raise HTTPException(400, detail=("VALIDATION_ERROR", "to must not precede from."))
     rules_query = select(RecurrenceRule).where(
-        RecurrenceRule.owner_id == user.id, RecurrenceRule.status == "active",
-        RecurrenceRule.start_date <= to_date,
+        RecurrenceRule.owner_id == user.id, RecurrenceRule.start_date <= to_date,
     )
     if node_id:
         rules_query = rules_query.where(RecurrenceRule.node_id == node_id)
-    rules = await db.scalars(rules_query)
+    rules = list(await db.scalars(rules_query))
     for rule in rules:
-        await materialize_occurrences(db, rule, from_date, to_date)
+        if rule.status == "active" and (rule.end_date is None or rule.end_date >= from_date):
+            await materialize_occurrences(db, rule, from_date, to_date)
     await db.flush()
     rows_query = select(TaskOccurrence).where(
         TaskOccurrence.owner_id == user.id,
