@@ -47,3 +47,13 @@ def test_union_merges_touching_and_overlapping_intervals():
         (T0 + timedelta(minutes=5), T0 + timedelta(minutes=20)),
         (T0 + timedelta(minutes=20), T0 + timedelta(minutes=30))]) == [
             (T0, T0 + timedelta(minutes=30))]
+
+
+def test_unassigned_intervals_are_reconstructable_and_do_not_exclude_concurrent_work():
+    from app.domains.tracking.engine import unassigned_intervals
+    values = [segment("focus", 10, 20), segment("background", 15, 30)]
+    gaps = unassigned_intervals(values, T0, T0 + timedelta(minutes=40), T0)
+    assert gaps == [
+        (T0, T0 + timedelta(minutes=10)),
+        (T0 + timedelta(minutes=30), T0 + timedelta(minutes=40)),
+    ]
