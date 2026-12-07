@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 import pytest
 from pydantic import ValidationError
@@ -27,7 +27,7 @@ def test_deadline_is_independent_of_planned_end():
         "timezone": "Asia/Kolkata",
         "targetDurationSeconds": 3600,
     })
-    assert schedule.deadline_at == datetime.fromisoformat("2026-04-01T12:00:00+05:30")
+    assert schedule.deadline_at == datetime(2026, 4, 1, 6, 30, tzinfo=timezone.utc)
     assert schedule.planned_end_at is None
 
 
