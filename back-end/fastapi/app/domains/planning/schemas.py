@@ -52,9 +52,13 @@ class ScheduleCreate(APIModel):
             if has_date_boundaries:
                 if self.planned_start_date is None or self.planned_end_date is None:
                     raise ValueError("availability requires both plannedStartDate and plannedEndDate")
+                if self.planned_end_date < self.planned_start_date:
+                    raise ValueError("availability end date cannot precede its start date")
             elif has_instant_boundaries:
                 if self.planned_start_at is None or self.planned_end_at is None:
                     raise ValueError("availability requires both plannedStartAt and plannedEndAt")
+                if self.planned_end_at <= self.planned_start_at:
+                    raise ValueError("availability end must be after its start")
             else:
                 raise ValueError("availability requires a bounded date-only or timed window")
         else:
@@ -81,7 +85,7 @@ class ScheduleCreate(APIModel):
 
 
 class SchedulePatch(APIModel):
-    schedule_kind: Literal["period", "time_block", "deadline"] | None = None
+    schedule_kind: Literal["period", "time_block", "deadline", "availability"] | None = None
     planned_start_at: datetime | None = None
     planned_end_at: datetime | None = None
     planned_start_date: date | None = None
