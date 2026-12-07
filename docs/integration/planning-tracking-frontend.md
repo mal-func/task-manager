@@ -181,3 +181,6 @@ Paused sessions are correctly represented as a distinct state, but the current s
 Completed is a terminal backend state and is intentionally excluded from `/tracking/state`. The current workspace therefore does not render completed sessions; use `GET /tracking/sessions?status=completed` for historical completed-session presentation. The current `elapsedSeconds` helper returns zero for completed sessions, so it must not be reused to render their historical duration without a segment-aware history response.
 
 These are concrete compatibility issues surfaced by comparing the UI controls with the tracking service transition/membership rules. They should be handled as integration corrections before the UI is enabled against the live API.
+
+The tracking state payload also supplies `inactivityReviewRecommended` per session, and the endpoint accepts `inactivity_threshold_seconds` (default 3600). The frontend currently recomputes review eligibility with a hard-coded four-hour threshold in `sessionReviewCandidates`. This duplicates the backend safeguard and disagrees with its default. The UI should render the backend recommendation rather than independently deciding when a session needs review. If the user acknowledges a review, use `POST /tracking/sessions/{id}/review` (response `{sessionId, reviewed:true}`); this endpoint is distinct from historical correction.
+
