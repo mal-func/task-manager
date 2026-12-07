@@ -24,11 +24,15 @@ Router: app.domains.planning.router.router (prefix /planning).
 - POST /planning/schedules — create a schedule.
 - PATCH /planning/schedules/{id} — update a schedule; validates the resulting full schedule.
 - DELETE /planning/schedules/{id} — cancel a schedule while retaining its historical row.
-- GET /planning/calendar?from=&to=&scopeNodeId=&includeUnscheduled= — range-filtered schedules for the exact selected node and optionally nodes with no active schedule.
+- GET /planning/calendar?from=&to=&scopeNodeId=&includeUnscheduled= — range-filtered schedules for the selected node and all primary descendants, plus user-level availability windows; optionally includes unscheduled nodes.
 
-A period can represent a broad planned or availability window; a time_block represents an exact timed block; a deadline is an independent deadline and is not treated as a planned end. Multiple schedule rows per node are supported. Date-only boundaries remain SQL DATE values and are never coerced to midnight UTC.
+A period is a planned commitment window attached to a node; a time_block is an exact timed commitment; a deadline is an independent deadline and is not treated as a planned end. availability is a distinct user-level available window with nodeId: null; it requires both start and end as either date-only boundaries or offset-aware instants. Availability is not a commitment, is not attached to a life-area/activity node, and never starts or changes tracking. Multiple schedule rows per node are supported. Date-only boundaries remain SQL DATE values and are never coerced to midnight UTC.
 
-Schedulable node types are life_area, activity, subject, pursuit, action, and task. The current hierarchy contract calls the final-level peers action/task; both are accepted.
+Schedulable node types are life_area, activity, subject, pursuit, action, and task. The current hierarchy contract calls the final-level peers action/task; both are accepted. scopeNodeId includes the selected node and its transitive primary descendants. Primary edges are part of from child (source) to parent (target), or the inverse contains from parent (source) to child (target). Cross-links such as related to are never traversed. User-level availability windows remain visible in a scoped calendar because they apply across the user's hierarchy.
+
+## Creation idempotency
+
+POST /planning/schedules and POST /recurrence/rules require an Idempotency-Key header (8–128 characters). Each created row persists the owner-scoped key and SHA-256 hash of the normalized validated request. A retry with the same key and same payload returns the original resource; reuse of that key with a different payload returns HTTP 409 (IDEMPOTENCY_KEY_REUSED). A database unique constraint on (ownerId, idempotencyKey) closes the concurrent-request race. Keys may be reused across the two different creation endpoints because each table scopes its own key namespace. Existing rows may have null keys for migration compatibility; new API creations may not.
 
 ## Recurrence interfaces
 
@@ -43,7 +47,7 @@ Router: app.domains.recurrence.router.router (prefix /recurrence).
 
 Statuses follow the contract: pending, in_progress, completed, skipped, dismissed, overdue, rescheduled. Completion records completedAt; skipped and dismissed occurrences remain visible. Missed date-only occurrences become overdue after the local calendar date has ended. Timed occurrences become overdue at their scheduled start.
 
-Generation uses local calendar arithmetic, then resolves each wall time through the rule's IANA timezone and persists UTC instants. The unique rule/key constraint is the database-level duplicate guard. Completed, skipped, dismissed, and rescheduled occurrences are not rewritten by rule edits. Future unstarted generated instances are retained when their local identity still matches the edited rule; instances no longer matching are dismissed, and newly matching identities are materialized on the next occurrence query. Explicitly rescheduled replacement rows are preserved.
+Generation uses local calendar arithmetic, then resolves each wall time through the rule's IANA timezone and persists UTC instants. Weekday integers use ISO-style numbering: Monday=0, Tuesday=1, …, Sunday=6. Weekly rules without byWeekday default to the weekday of startDate; custom rules require byWeekday and interpret interval as every N weeks, anchored to the week containing startDate. Monthly rules are anchored to the day number of startDate and clamp to the final day of shorter months (for example, January 31 produces February 28/29 and then March 31). For a repeated local wall time during a DST fall-back fold, the earlier offset is selected (fold=0). A nonexistent wall time during a spring-forward gap shifts forward minute-by-minute to the first valid local minute. These are persisted generation semantics, not display preferences. The unique rule/key constraint is the database-level duplicate guard. Completed, skipped, dismissed, and rescheduled occurrences are not rewritten by rule edits. Future unstarted generated instances are retained when their local identity still matches the edited rule; instances no longer matching are dismissed, and newly matching identities are materialized on the next occurrence query. Explicitly rescheduled replacement rows are preserved.
 
 ## Reminder consumer contract
 
@@ -92,6 +96,6 @@ Run from back-end/fastapi:
 
     pytest tests/test_planning_domain.py tests/test_recurrence_domain.py
 
-6. **Create-request idempotency:** section 1 recommends idempotency keys for retryable mutations, but section C defines no idempotency-key column or shared idempotency store for planning_schedules or recurrence_rules. Occurrence generation itself is protected by a unique rule/key constraint. Schedule/rule creation is not currently retry-idempotent; Agent 0 should provide a shared idempotency mechanism or approve persisted request-key fields before clients automatically retry those POSTs.
+6. **Create-request idempotency:** resolved with persisted owner-scoped idempotencyKey and requestHash columns plus unique (ownerId, idempotencyKey) constraints on both creation tables. Creation POSTs require the header; matching retries replay the original resource and mismatched payloads return 409.
 
-7. **Calendar hierarchy scope:** the API contract names scopeNodeId but does not define whether it means the exact node or all descendants, and the shared schema does not define canonical parent/child relationshipType values or edge direction. The current implementation scopes to the exact owned node rather than guessing hierarchy traversal. Confirm subtree semantics and relationship vocabulary before expanding this behavior.
+7. **Calendar hierarchy scope:** resolved as selected node plus transitive primary descendants. The implementation recognizes part of (child source → parent target) and contains (parent source → child target); cross-links are excluded. The hierarchy owner must preserve the one-primary-parent invariant and avoid cycles.
