@@ -10,6 +10,7 @@ from app.domains.recurrence.service import (
     make_rescheduled_occurrence,
     mark_overdue,
     occurrence_dates,
+    occurrence_key_for,
     transition_occurrence_status,
 )
 
