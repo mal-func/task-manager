@@ -208,3 +208,28 @@ def test_occurrence_patch_cannot_mix_status_and_reschedule():
             "status": "completed",
             "scheduledDate": "2026-01-02",
         })
+
+
+
+def test_recurrence_rule_persists_idempotency_key_and_request_hash():
+    from app.domains.recurrence.models import RecurrenceRule
+
+    assert "idempotency_key" in RecurrenceRule.__table__.c
+    assert "request_hash" in RecurrenceRule.__table__.c
+    assert any(
+        constraint.name == "uq_recurrence_rule_request_key"
+        for constraint in RecurrenceRule.__table__.constraints
+    )
+
+
+def test_weekday_convention_is_monday_zero_through_sunday_six():
+    base = {
+        "nodeId": "12345678-1234-5678-1234-567812345678",
+        "frequency": "weekly",
+        "timezone": "UTC",
+        "startDate": "2026-01-05",
+    }
+    rule_data = RecurrenceRuleCreate.model_validate({**base, "byWeekday": [0, 6]})
+    assert rule_data.by_weekday == [0, 6]
+    with pytest.raises(ValidationError):
+        RecurrenceRuleCreate.model_validate({**base, "byWeekday": [7]})
