@@ -169,6 +169,8 @@ async def start_session(db: AsyncSession, user: User, payload, at=None, idempote
                 FocusGroup.ended_at.is_(None)))
             if group is None:
                 raise LookupError("Focus group not found.")
+            if at < utc(group.started_at):
+                raise ValueError("Session cannot join a focus group before it starts.")
         session = MemorySession(
             id=str(uuid4()), owner_id=user.id, node_id=payload.node_id,
             title=title.strip(), started_at=at, ended_at=None, timer_state="completed",
@@ -271,6 +273,8 @@ async def change_group_membership(
             FocusGroup.ended_at.is_(None)).with_for_update())
         if group is None:
             raise LookupError("Focus group not found.")
+        if add and at < utc(group.started_at):
+            raise ValueError("Membership cannot begin before the focus group starts.")
         prior = await _existing_event(db, user.id, idempotency_key)
         if _is_replay(
             prior, event_type=event_type, entity_type="focus_group", entity_id=group_id
@@ -278,7 +282,9 @@ async def change_group_membership(
             return
         changed_ids = []
         for session_id in dict.fromkeys(session_ids):
-            _, projection = await _owned_session(db, user.id, session_id)
+            session, projection = await _owned_session(db, user.id, session_id)
+            if add and at < utc(session.started_at):
+                raise ValueError("Membership cannot begin before the session starts.")
             existing = await db.scalar(select(FocusGroupMembership).where(
                 FocusGroupMembership.owner_id == user.id,
                 FocusGroupMembership.session_id == session_id,
@@ -298,6 +304,8 @@ async def change_group_membership(
                         changed_ids.append(session_id)
             else:
                 if existing and existing.focus_group_id == group_id:
+                    if at < utc(existing.joined_at):
+                        raise ValueError("Membership cannot end before it starts.")
                     existing.left_at = at
                     changed_ids.append(session_id)
                 if projection.focus_group_id == group_id:
@@ -321,11 +329,15 @@ async def close_focus_group(db: AsyncSession, user: User, group_id: str, at=None
             FocusGroup.ended_at.is_(None)).with_for_update())
         if group is None:
             raise LookupError("Focus group not found.")
+        if at < utc(group.started_at):
+            raise ValueError("Focus group cannot close before it starts.")
         memberships = await db.scalars(select(FocusGroupMembership).where(
             FocusGroupMembership.owner_id == user.id,
             FocusGroupMembership.focus_group_id == group_id,
             FocusGroupMembership.left_at.is_(None)))
         for membership in memberships:
+            if at < utc(membership.joined_at):
+                raise ValueError("Focus group cannot close before an active membership starts.")
             membership.left_at = at
             projection = await db.get(TrackingSessionState, membership.session_id)
             if projection and projection.focus_group_id == group_id:
