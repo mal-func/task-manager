@@ -94,7 +94,7 @@ export default function HomePage({ graph, onExplore, onCreate }: HomePageProps) 
           {areaStats.map(({ area, usage, children }) => <button key={area.id} onClick={() => onExplore(area)} className="flex w-full items-center gap-4 border-b border-[#f0f2ee] px-4 py-4 text-left last:border-0 hover:bg-[#fafbf9] sm:px-5">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eff3ed] text-[#60775f]"><Compass size={18}/></span>
             <span className="min-w-0 flex-1"><strong className="block text-sm font-semibold text-[#3a443b]">{area.title}</strong><span className="mt-1 block truncate text-xs text-[#92998f]">{area.description || `${children.length} direct items`}</span></span>
-            <span className="hidden text-right sm:block"><strong className="block text-sm font-semibold text-[#596657]">{usage.sessions} sessions</strong><span className="text-[10px] text-[#92998f]">{relativeTime(usage.latest)}</span></span>
+            <span className="hidden text-right sm:block"><strong className="block text-sm font-semibold text-[#596657]">{usage.sessions} sessions · {durationLabel(usage.seconds)}</strong><span className="text-[10px] text-[#92998f]">{relativeTime(usage.latest)}</span></span>
             <ArrowRight size={16} className="text-[#a3ab9f]"/>
           </button>)}
         </div> : <div className="rounded-xl border border-dashed border-[#dce3d9] bg-white p-7 text-center"><p className="text-sm text-[#899187]">Start with a broad area such as Research, Health, Software or Leisure.</p><button onClick={() => onCreate("life_area")} className="mt-3 rounded-lg bg-[#506b59] px-4 py-2 text-xs font-semibold text-white">Create your first life area</button></div>}
