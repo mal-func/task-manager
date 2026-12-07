@@ -3,7 +3,6 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import MemoryNode, MemorySession
-from app.domains.tracking.models import TrackingCorrection, TrackingSegment, TrackingSessionState, UserTrackingState
 from app.domains.events.models import DomainEvent
 
 
@@ -39,6 +38,13 @@ def _complement(intervals: list[tuple[datetime, datetime]], start: datetime, end
 
 async def reconstruct_actual_timeline(db: AsyncSession, owner_id: str, from_at: datetime,
                                       to_at: datetime, as_of: datetime | None = None) -> dict:
+    # Tracking is an independently developed domain. Import its authoritative
+    # persistence models only when reconstructing actual intervals so this module
+    # remains importable in the events/timeline workstream before tracking lands.
+    from app.domains.tracking.models import (
+        TrackingCorrection, TrackingSegment, TrackingSessionState, UserTrackingState,
+    )
+
     left, right = _utc(from_at), _utc(to_at)
     if right <= left:
         raise ValueError("to must be later than from")
