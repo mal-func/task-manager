@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.database import Base
 from app.models import User
-from app.domains.tracking.schemas import SessionStart, ResumeSession, HistoricalSegment, SessionCorrection
+from app.domains.tracking.schemas import SessionStart, HistoricalSegment, SessionCorrection
 from app.domains.tracking import service
 from app.domains.tracking.models import TrackingCorrection, TrackingEvent, TrackingSegment, TrackingSessionState
 
