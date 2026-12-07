@@ -401,12 +401,24 @@ async def get_tracking_state(db: AsyncSession, user: User, at=None,
 
 
 async def get_metrics(db: AsyncSession, user: User, start: datetime, end: datetime):
-    segments = list((await db.scalars(select(TrackingSegment).where(
-        TrackingSegment.owner_id == user.id, TrackingSegment.started_at < end,
-        (TrackingSegment.ended_at.is_(None)) | (TrackingSegment.ended_at > start)
-    ))).all())
+    # Only node-assigned sessions contribute to assigned tracking duration. Sessions
+    # with node_id=None remain visible as sessions, but their time is represented by
+    # the derived unassigned complement, matching the actual-timeline read model.
+    assigned_session_ids = select(MemorySession.id).where(
+        MemorySession.owner_id == user.id, MemorySession.node_id.is_not(None)
+    )
+    segments = list((await db.scalars(
+        select(TrackingSegment)
+        .where(
+            TrackingSegment.owner_id == user.id,
+            TrackingSegment.session_id.in_(assigned_session_ids),
+            TrackingSegment.started_at < end,
+            (TrackingSegment.ended_at.is_(None)) | (TrackingSegment.ended_at > start),
+        )
+    )).all())
     corrections = (await db.scalars(select(TrackingCorrection).where(
-        TrackingCorrection.owner_id == user.id
+        TrackingCorrection.owner_id == user.id,
+        TrackingCorrection.session_id.in_(assigned_session_ids),
     ).order_by(TrackingCorrection.corrected_at.desc()))).all()
     latest = {}
     for correction in corrections:
