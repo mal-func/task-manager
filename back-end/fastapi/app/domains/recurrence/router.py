@@ -251,8 +251,38 @@ async def update_occurrence(
     changes = payload.model_dump(exclude_unset=True)
     reschedule_fields = {"scheduled_date", "scheduled_start_at", "scheduled_end_at", "deadline_at"}
     if reschedule_fields.intersection(changes):
+        reschedule_changes = dict(changes)
+        if item.scheduled_start_at is not None and "scheduled_date" in changes and "scheduled_start_at" not in changes:
+            raise HTTPException(400, detail=("VALIDATION_ERROR", "Timed occurrences must be rescheduled with scheduledStartAt."))
+        if "scheduled_start_at" in changes:
+            new_start = changes["scheduled_start_at"]
+            rule = await db.scalar(select(RecurrenceRule).where(
+                RecurrenceRule.id == item.recurrence_rule_id,
+                RecurrenceRule.owner_id == user.id,
+            )) if item.recurrence_rule_id else None
+            local_day = new_start.astimezone(ZoneInfo(rule.timezone)).date() if rule else new_start.date()
+            if "scheduled_date" in changes and changes["scheduled_date"] != local_day:
+                raise HTTPException(400, detail=("VALIDATION_ERROR", "scheduledDate must match scheduledStartAt in the rule timezone."))
+            reschedule_changes["scheduled_date"] = local_day
+            if "scheduled_end_at" not in changes and item.scheduled_start_at and item.scheduled_end_at:
+                old_start = item.scheduled_start_at
+                old_end = item.scheduled_end_at
+                if old_start.tzinfo is None:
+                    old_start = old_start.replace(tzinfo=timezone.utc)
+                if old_end.tzinfo is None:
+                    old_end = old_end.replace(tzinfo=timezone.utc)
+                reschedule_changes["scheduled_end_at"] = new_start + (old_end - old_start)
+        new_start = reschedule_changes.get("scheduled_start_at", item.scheduled_start_at)
+        new_end = reschedule_changes.get("scheduled_end_at", item.scheduled_end_at)
+        if new_start is not None and new_end is not None:
+            if new_start.tzinfo is None:
+                new_start = new_start.replace(tzinfo=timezone.utc)
+            if new_end.tzinfo is None:
+                new_end = new_end.replace(tzinfo=timezone.utc)
+            if new_end < new_start:
+                raise HTTPException(400, detail=("VALIDATION_ERROR", "scheduledEndAt cannot precede scheduledStartAt."))
         try:
-            replacement = make_rescheduled_occurrence(item, **changes)
+            replacement = make_rescheduled_occurrence(item, **reschedule_changes)
         except ValueError as exc:
             raise HTTPException(409, detail=("OCCURRENCE_CLOSED", str(exc))) from None
         item.updated_at = utc_now()
