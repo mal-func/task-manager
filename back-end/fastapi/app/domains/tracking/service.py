@@ -237,6 +237,8 @@ async def transition(db: AsyncSession, user: User, session_id: str, action: str,
                 FocusGroupMembership.left_at.is_(None),
             ).with_for_update())
             for membership in memberships:
+                if at < utc(membership.joined_at):
+                    raise ValueError("Session cannot leave a focus group before joining it.")
                 membership.left_at = at
             projection.focus_group_id = None
         await _event(db, user.id, event_type, session.id, at, session.id,
@@ -298,6 +300,13 @@ async def change_group_membership(
                 FocusGroupMembership.owner_id == user.id,
                 FocusGroupMembership.session_id == session_id,
                 FocusGroupMembership.left_at.is_(None)).with_for_update())
+            latest_membership = await db.scalar(select(FocusGroupMembership).where(
+                FocusGroupMembership.owner_id == user.id,
+                FocusGroupMembership.session_id == session_id,
+            ).order_by(FocusGroupMembership.joined_at.desc()).limit(1))
+            if add and latest_membership and latest_membership.left_at:
+                if at < utc(latest_membership.left_at):
+                    raise ValueError("A new membership cannot overlap the previous membership.")
             if add:
                 if projection.status != "focus":
                     raise ValueError("Only Focus sessions can join a focus group.")
@@ -393,6 +402,8 @@ async def correct_session(db: AsyncSession, user: User, session_id: str, payload
             FocusGroupMembership.session_id == session.id,
             FocusGroupMembership.left_at.is_(None)))
         for membership in memberships:
+            if at < utc(membership.joined_at):
+                raise ValueError("Correction cannot end membership before it starts.")
             membership.left_at = at
         projection.focus_group_id = None
         if session.ended_at and at < utc(session.ended_at):
