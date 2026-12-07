@@ -132,3 +132,14 @@ def test_unassigned_elapsed_is_zero_before_tracking_has_started():
     metrics = duration_metrics([], T0, T0 + timedelta(hours=1), None)
     assert metrics["unassignedSeconds"] == 0
     assert unassigned_intervals([], T0, T0 + timedelta(hours=1), None) == []
+
+
+
+def test_unassigned_elapsed_respects_tracking_start_boundary():
+    from app.domains.tracking.engine import unassigned_intervals
+
+    boundary = T0 + timedelta(minutes=20)
+    end = T0 + timedelta(hours=1)
+    metrics = duration_metrics([], T0, end, boundary)
+    assert metrics["unassignedSeconds"] == 40 * 60
+    assert unassigned_intervals([], T0, end, boundary) == [(boundary, end)]
