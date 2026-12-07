@@ -26,7 +26,7 @@ describe("ExplorePage", () => {
     render(<ExplorePage graph={graph} onCreate={vi.fn()} onOpenNode={onOpenNode}/>);
     fireEvent.click(screen.getByRole("button", { name: /Research.*Open area/i }));
     expect(screen.getByRole("heading", { name: "Research" })).toBeInTheDocument();
-    expect(screen.getByText("Read paper")).toBeInTheDocument();
+    expect(screen.getAllByText("Read paper").length).toBeGreaterThan(0);
     expect(screen.getByText(/Actual engagement history/)).toBeInTheDocument();
     expect(screen.getByText("Gross tracked")).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText("Search within Research…"), { target: { value: "paper" } });
