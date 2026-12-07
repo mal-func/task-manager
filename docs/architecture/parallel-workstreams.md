@@ -52,6 +52,8 @@ Consumes occurrence contracts from planning/recurrence. Must not implement recur
 
 ## Agent 5 — Hierarchy and navigation UI
 
+Current frontend memory feature is concentrated in front-end/react/src/features/dashboard, especially DashboardPage.tsx. The following target feature folders do not yet exist and should be introduced incrementally.
+
 Owns:
 - front-end/react/src/features/home/**
 - front-end/react/src/features/hierarchy/**
@@ -60,9 +62,11 @@ Owns:
 - front-end/react/src/features/inbox/**
 - relevant navigation components and tests
 
-Uses shared API contracts or mock adapters. Must not edit backend files or tracking/planning/reminder UI.
+May refactor DashboardPage.tsx and dashboard.module.tsx for navigation and hierarchy composition. Must not implement timer/planning/reminder business logic or edit backend files. Integrate Agent 6 components through documented props/contracts; do not duplicate them.
 
 ## Agent 6 — Tracking and planning UI
+
+Target feature folders do not yet exist and should be introduced incrementally.
 
 Owns:
 - front-end/react/src/features/tracking/**
@@ -72,7 +76,7 @@ Owns:
 - front-end/react/src/features/reminders/**
 - front-end/react/src/features/timeline/**
 
-Uses shared API contracts or mock adapters. Must not edit backend files or Home/hierarchy/search navigation UI.
+Must not edit DashboardPage.tsx, dashboard.module.tsx, shared navigation, or backend files. Build isolated feature components, API clients, hooks, types and tests. Agent 5 or Agent 0 integrates these components into application routes after their interfaces are stable. Uses shared API contracts or mock adapters.
 
 ## Shared-file rules
 
