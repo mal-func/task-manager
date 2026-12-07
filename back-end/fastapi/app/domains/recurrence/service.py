@@ -56,7 +56,12 @@ def sequence_index(rule: RecurrenceRule, candidate: date) -> int:
     week_index = (candidate - week_start).days // 7
     # Count all matching weekdays in completed active weeks, then those before
     # candidate in its current active week. The first week is clipped at startDate.
-    count = ((week_index + rule.interval - 1) // rule.interval) * len(weekdays)
+    completed_active_weeks = (week_index + rule.interval - 1) // rule.interval
+    if completed_active_weeks:
+        first_week_count = sum(1 for weekday in weekdays if weekday >= rule.start_date.weekday())
+        count = first_week_count + (completed_active_weeks - 1) * len(weekdays)
+    else:
+        count = 0
     if week_index % rule.interval == 0:
         lower_bound = rule.start_date.weekday() if week_index == 0 else 0
         count += sum(1 for weekday in weekdays if lower_bound <= weekday < candidate.weekday())
