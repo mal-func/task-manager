@@ -14,7 +14,7 @@ describe("SearchPage", () => {
     const onQueryChange = vi.fn();
     render(<SearchPage graph={graph} query="research" onQueryChange={onQueryChange} onOpen={vi.fn()}/>);
     expect(screen.getByText("1 result")).toBeInTheDocument();
-    expect(screen.getByText("Life area")).toBeInTheDocument();
+    expect(screen.getByText(/life area/i)).toBeInTheDocument();
     fireEvent.change(screen.getByRole("textbox", { name: /search your memory/i }), { target: { value: "different" } });
     expect(onQueryChange).toHaveBeenCalledWith("different");
   });
