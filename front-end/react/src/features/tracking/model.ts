@@ -13,4 +13,4 @@ export function elapsedSeconds(session:TrackingSession,nowMs:number):number{
  return Math.max(0,(nowMs-start)/1000);
 }
 export function activeSessions(sessions:TrackingSession[]):TrackingSession[]{return sessions.filter(s=>s.status==="focus"||s.status==="background");}
-export function sessionReviewCandidates(sessions:TrackingSession[],_nowMs:number):TrackingSession[]{return activeSessions(sessions).filter(s=>s.inactivityReviewRecommended===true);}
+export function sessionReviewCandidates(sessions:TrackingSession[],nowMs:number):TrackingSession[]{void nowMs;return activeSessions(sessions).filter(s=>s.inactivityReviewRecommended===true);}
