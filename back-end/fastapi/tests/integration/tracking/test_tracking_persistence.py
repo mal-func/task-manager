@@ -1,7 +1,7 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from uuid import uuid4
 import pytest
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy import select\nfrom sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.database import Base
 from app.models import User, MemorySession
 from app.domains.tracking.models import (TrackingSessionState, TrackingSegment, FocusGroup,
@@ -37,7 +37,7 @@ async def test_tracking_tables_persist_concurrent_segments_and_group_membership(
                 focus_group_id=group_id, session_id=session_id, joined_at=start))
         await db.commit()
         persisted = list((await db.scalars(
-            __import__("sqlalchemy").select(TrackingSegment).where(
+            select(TrackingSegment).where(
                 TrackingSegment.owner_id == user_id))).all())
         assert len(persisted) == 2
         assert {item.session_id for item in persisted} == set(session_ids)
