@@ -232,32 +232,16 @@ async def test_mysql_api_recovers_active_session_after_app_and_engine_restart():
         if second_engine is not None:
             await second_engine.dispose()
         await first_engine.dispose()
-        # The database is a disposable CI service; remove only this test's rows
-        # through the tracking service's owner-scoped data graph.
+        # This test creates the complete ORM schema in the shared disposable
+        # MySQL service so it can exercise the API after recreating its engine.
+        # Drop that schema afterwards: the following CI migration step must start
+        # from an empty database, not a test-created schema with no Alembic stamp.
         cleanup_engine = create_async_engine(
             "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis",
             pool_size=2,
         )
         try:
             async with cleanup_engine.begin() as connection:
-                await connection.execute(
-                    text("DELETE FROM tracking_session_segments WHERE ownerId = :owner"),
-                    {"owner": owner_id},
-                )
-                await connection.execute(
-                    text("DELETE FROM tracking_session_state WHERE ownerId = :owner"),
-                    {"owner": owner_id},
-                )
-                await connection.execute(
-                    text("DELETE FROM memory_sessions WHERE ownerId = :owner"),
-                    {"owner": owner_id},
-                )
-                await connection.execute(
-                    text("DELETE FROM user_tracking_state WHERE userId = :owner"),
-                    {"owner": owner_id},
-                )
-                await connection.execute(
-                    text("DELETE FROM users WHERE id = :owner"), {"owner": owner_id}
-                )
+                await connection.run_sync(Base.metadata.drop_all)
         finally:
             await cleanup_engine.dispose()
