@@ -46,7 +46,7 @@ describe("Sidebar", () => {
     expect(document.querySelectorAll('a[href="/dashboard"]')).toHaveLength(2);
   });
 
-  it("shows the CDIS brand name when expanded", () => {
+  it("shows the PerOSna brand name when expanded", () => {
     renderSidebar({ collapsed: false });
 
     expect(screen.getAllByText("PerOSna").length).toBeGreaterThan(0);
