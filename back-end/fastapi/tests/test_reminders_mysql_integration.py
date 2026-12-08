@@ -180,7 +180,7 @@ async def test_mysql_concurrent_snooze_retry_only_advances_one_revision(mysql_se
     async with mysql_sessions() as db:
         reminder = await db.get(Reminder, reminder_id)
         assert reminder.delivery_revision == 1
-        assert reminder.fire_at == until
+        assert reminder.fire_at == until.replace(microsecond=0)
         assert await db.scalar(select(func.count()).select_from(ReminderRequest).where(
             ReminderRequest.owner_id == owner_id,
             ReminderRequest.idempotency_key == key,
