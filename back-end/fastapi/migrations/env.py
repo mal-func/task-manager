@@ -8,11 +8,10 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from app.config import settings
 from app.database import Base
 from app import models  # noqa: F401
-from app.domains.events import models as event_models  # noqa: F401
-from app.domains.planning import models as planning_models  # noqa: F401
-from app.domains.recurrence import models as recurrence_models  # noqa: F401
-from app.domains.reminders import models as reminder_models  # noqa: F401
-from app.domains.tracking import models as tracking_models  # noqa: F401
+
+# Keep legacy metadata isolated: revision 0001 uses Base.metadata.create_all
+# for the original schema and must not see post-0003 domain tables. Revision
+# 0004 explicitly creates the PerOSna domain schema.
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
