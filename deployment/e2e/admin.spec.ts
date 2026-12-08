@@ -36,7 +36,7 @@ test.describe("Role assignment", () => {
     await expect(adminPage.getByRole("row", { name: new RegExp(member.email) })).toContainText("manager");
 
     await memberPage.goto("/users");
-    await expect(memberPage).toHaveURL((url) => url.pathname === "/users");
+    await expect(memberPage).toHaveURL((url) => url.pathname === "/forbidden");
     await expect(memberPage.getByRole("heading", { name: "Users" })).toBeVisible();
     await memberContext.close();
     await adminContext.close();
