@@ -5,6 +5,6 @@ export interface ScheduleInput{nodeId:string|null;plannedStartAt:string|null;pla
 export const planningApi={
  list:(params:{from?:string;to?:string;nodeId?:string}={})=>apiClient.get<{schedules:Schedule[]}>("/planning/schedules",params),
  create:(payload:ScheduleInput)=>apiClient.post<{schedule:Schedule}>("/planning/schedules",payload,idempotencyOptions()),
- update:(id:string,payload:Partial<ScheduleInput>)=>apiClient.patch<{schedule:Schedule}>(`/planning/schedules/${id}`,payload),
+ update:(id:string,payload:Partial<ScheduleInput>)=>{const {nodeId:_nodeId,...changes}=payload;return apiClient.patch<{schedule:Schedule}>(`/planning/schedules/${id}`,changes);},
  remove:(id:string)=>apiClient.delete<{deleted:true;id:string}>(`/planning/schedules/${id}`),
 };
