@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breadcrumbFor, childrenOf, descendantsOf, isSupportedEngagementRecord, latestEngagements, searchNodes, unclassifiedNodes } from "./model";
+import { breadcrumbFor, childrenOf, descendantsOf, isSupportedEngagementRecord, latestEngagements, parentOf, searchNodes, unclassifiedNodes } from "./model";
 import type { HierarchyGraph } from "./types";
 
 const graph: HierarchyGraph = {
@@ -20,6 +20,38 @@ describe("hierarchy model", () => {
   it("resolves direct children and descendant membership through part-of edges", () => {
     expect(childrenOf("area", graph.relationships, graph.nodes).map((node) => node.id)).toEqual(["subject"]);
     expect([...descendantsOf("area", graph.relationships)]).toEqual(["area", "subject", "activity"]);
+  });
+
+  it("keeps Activities, Subjects and Pursuits as peers under Life Areas", () => {
+    expect(childrenOf("area", graph.relationships, graph.nodes).map((node) => node.type)).toEqual(["subject", "activity"]);
+    expect(childrenOf("subject", graph.relationships, graph.nodes)).toEqual([]);
+    expect(parentOf(graph.nodes[2], graph.relationships, graph.nodes)?.id).toBe("area");
+  });
+  it("does not treat cross-links or invalid parent types as hierarchy relationships", () => {
+    const crossLinked = {
+      ...graph,
+      relationships: [...graph.relationships, { id: "cross", sourceId: "activity", targetId: "subject", type: "related to" }],
+    };
+    expect(parentOf(crossLinked.nodes[2], crossLinked.relationships, crossLinked.nodes)?.id).toBe("area");
+    expect([...descendantsOf("subject", crossLinked.relationships, crossLinked.nodes)]).toEqual(["subject"]);
+    const invalidParent = {
+      ...graph,
+      relationships: [{ id: "invalid", sourceId: "activity", targetId: "subject", type: "part of" }],
+    };
+    expect(parentOf(invalidParent.nodes[2], invalidParent.relationships, invalidParent.nodes)).toBeNull();
+    expect(unclassifiedNodes(invalidParent).map((node) => node.id)).toContain("activity");
+  });
+  it("does not arbitrarily choose one parent when a child has multiple primary parents", () => {
+    const secondArea = { ...graph.nodes[0], id: "area-2", title: "Software" };
+    const multiParent = {
+      ...graph,
+      nodes: [...graph.nodes, secondArea],
+      relationships: [...graph.relationships, { id: "r3", sourceId: "activity", targetId: "area-2", type: "part of" }],
+    };
+    expect(parentOf(multiParent.nodes[2], multiParent.relationships, multiParent.nodes)).toBeNull();
+    expect(childrenOf("area", multiParent.relationships, multiParent.nodes).map((node) => node.id)).toEqual(["subject"]);
+    expect([...descendantsOf("area", multiParent.relationships, multiParent.nodes)]).toEqual(["area", "subject"]);
+    expect(unclassifiedNodes(multiParent).map((node) => node.id)).toContain("activity");
   });
   it("builds a root-to-node breadcrumb", () => {
     expect(breadcrumbFor(graph.nodes[2], graph).map((node) => node.title)).toEqual(["Research", "Read paper"]);
