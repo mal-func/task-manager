@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from app.domains.timeline.actual_timeline import _union, _complement
+from app.domains.timeline.actual_timeline import _union, _complement, _unassigned_gaps
 from app.domains.timeline.planning_timeline import collect_descendants
 
 
@@ -26,3 +26,12 @@ def test_descendants_follow_only_explicit_primary_hierarchy_edges():
     ]
     assert collect_descendants("research", {"research", "activity", "task", "music", "career"}, edges) == {
         "research", "activity", "task"}
+
+
+def test_unknown_tracking_start_boundary_produces_no_unassigned_intervals():
+    assigned = [(dt(9), dt(10))]
+    assert _unassigned_gaps(assigned, None, dt(8), dt(12)) == []
+
+
+def test_unassigned_intervals_begin_at_known_tracking_start_boundary():
+    assert _unassigned_gaps([], dt(9), dt(8), dt(12)) == [(dt(9), dt(12))]
