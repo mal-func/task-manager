@@ -1,6 +1,6 @@
 # Event domain contracts
 
-`record_event` is the only write boundary for canonical `domain_events`. It flushes into the caller's transaction and never commits. Call it from the same transaction as the state change being described. Pass the authoritative transition instant as `occurred_at`; `recorded_at` is database/server time. Retries with the same `(owner_id, idempotency_key)` return the existing event.
+`record_event` is the only write boundary for canonical `domain_events`. It flushes into the caller's transaction and never commits. Call it from the same transaction as the state change being described. Pass the authoritative transition instant as `occurred_at`; `recorded_at` is database/server time. Retries with the same `(owner_id, idempotency_key)` and identical event payload return the existing event; reusing a key with a different payload is rejected. The unique database constraint is the concurrency authority, and the recorder uses a savepoint to recover a concurrent duplicate without aborting the caller's outer transaction.
 
 Events are immutable. Corrections are new events (normally `session_corrected`) with metadata identifying the corrected record and the correction reason; never update or delete the original event. The ORM rejects normal instance updates/deletes. The integration migration must also provision `domain_events` with the indexes and unique idempotency constraint declared in `models.py`. This is the sole canonical event store; tracking-specific event tables are not read or written by this domain.
 
@@ -25,7 +25,7 @@ Tracking producers call `record_event` from their owning transaction for session
 | Requirement | Implementation / evidence | Status |
 |---|---|---|
 | Canonical append-only event store | `DomainEvent` maps to `domain_events`; ORM update/delete guards; correction events append rather than rewrite | Implemented in this domain; migration is integration-owned |
-| Shared transactional recorder | `record_event` flushes without commit; callers share their transaction; owner-scoped idempotency key | Implemented |
+| Shared transactional recorder | `record_event` flushes without commit; callers share their transaction; owner-scoped idempotency rejects mismatched payloads and recovers concurrent duplicate inserts | Implemented |
 | Event ordering | Queries order by `occurred_at, id`; `recorded_at` is retained separately for audit | Implemented |
 | User isolation | Every event query includes authenticated `owner_id`; entity and contextual queries are owner-scoped | Implemented |
 | Tracking producer | Tracking workstream calls `record_event` for session transitions, inactivity review, focus-group creation/closure and member additions/removals | Implemented in tracking workstream; canonical vocabulary listed in `event_types.py` |
@@ -73,4 +73,4 @@ Call this before the owning transaction commits. The recorder deliberately does 
 
 ### Test evidence
 
-The suite includes recorder idempotency and owner-isolation checks, append-only mutation rejection, event timestamp validation, interval union/complement and unknown-tracking-boundary regression tests, and integration tests against the actual Agent 1 tracking models plus canonical recorder and Agent 2 planning/recurrence models plus canonical recorder. Cross-domain integration tests use `pytest.importorskip` only when the corresponding producer model package is not on the selected base; they execute against the real ORM models when those dependencies are present. The planning integration test verifies that null-node user-level availability remains visible under `scopeNodeId`. CI results are authoritative for the current branch head.
+The suite includes recorder idempotency (including mismatched-key rejection) and owner-isolation checks, append-only mutation rejection, event timestamp validation, interval union/complement and unknown-tracking-boundary regression tests, and integration tests against the actual Agent 1 tracking models plus canonical recorder and Agent 2 planning/recurrence models plus canonical recorder. Cross-domain integration tests use `pytest.importorskip` only when the corresponding producer model package is not on the selected base; they execute against the real ORM models when those dependencies are present. The planning integration test verifies that null-node user-level availability remains visible under `scopeNodeId`. CI results are authoritative for the current branch head.
