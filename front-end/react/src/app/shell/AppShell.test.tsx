@@ -54,7 +54,7 @@ describe("AppShell", () => {
   });
 
   it("shows account details and settings", () => {
-    renderShell();
+    renderShell("/tracking");
     fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
     const menu = within(screen.getByRole("menu"));
     expect(menu.getByText("Test User")).toBeInTheDocument();
@@ -64,7 +64,7 @@ describe("AppShell", () => {
   });
 
   it("shows role management only to users with the permission", () => {
-    renderShell("/dashboard", ["users:read"]);
+    renderShell("/users", ["users:read"]);
     fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
     expect(screen.getByRole("menuitem", { name: "Users" })).toHaveAttribute("href", "/users");
   });
