@@ -16,7 +16,7 @@ from app.domains.reminders.schemas import ReminderCreate, ReminderSnooze
 from app.domains.reminders.router import (delete_reminder as delete_reminder_endpoint, patch_reminder as patch_reminder_endpoint, post_reminder, post_snooze)
 from app.domains.reminders.schemas import ReminderPatch
 from app.domains.reminders.service import (
-    _due_reminders_statement, create_reminder, deliver_due_reminders,
+    _due_reminders_statement, _target_payload, create_reminder, deliver_due_reminders,
     dismiss_reminder, IdempotencyKeyReuseError, request_payload_hash, snooze_reminder, sync_occurrence_reminders,
 )
 from app.models import MemoryNode, User
@@ -91,6 +91,25 @@ def test_snooze_requires_one_future_time_representation():
         ReminderSnooze.model_validate({"durationSeconds": 120, "snoozeUntil": "2026-12-08T10:00:00Z"})
     with pytest.raises(ValidationError):
         ReminderSnooze.model_validate({"snoozeUntil": "2026-12-08T10:00:00"})
+
+
+@pytest.mark.asyncio
+async def test_availability_windows_cannot_be_reminder_targets(db_session):
+    await seed_user_and_task(db_session)
+    schedule = PlanningSchedule(
+        id="availability",
+        owner_id="owner",
+        node_id=None,
+        schedule_kind="availability",
+        planned_start_at=datetime(2026, 12, 8, 9, tzinfo=timezone.utc),
+        planned_end_at=datetime(2026, 12, 8, 17, tzinfo=timezone.utc),
+        timezone="UTC",
+        status="active",
+    )
+    db_session.add(schedule)
+    await db_session.flush()
+    with pytest.raises(ValueError, match="Availability windows"):
+        await _target_payload(db_session, "owner", None, schedule.id)
 
 
 @pytest.mark.asyncio
