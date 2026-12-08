@@ -28,7 +28,7 @@ test.describe("PerOSna workspace navigation", () => {
 
   test("global search opens from the workspace header", async ({ page }) => {
     await page.getByRole("textbox", { name: "Search all PerOSna" }).fill("research");
-    await expect(page.getByRole("heading", { name: /search/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Find anything" })).toBeVisible();
   });
 
   test("global Timeline route loads", async ({ page }) => {
@@ -61,8 +61,9 @@ test.describe("Permission-gated routes", () => {
 
     await page.waitForURL("**/forbidden");
     await expect(page.getByRole("heading", { name: "403 - Access Denied" })).toBeVisible();
+    await page.goto("/dashboard");
     await page.getByRole("button", { name: "Account menu" }).click();
-    await expect(page.getByRole("menuitem", { name: "Users" })).not.toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Users" })).toHaveCount(0);
   });
 });
 
