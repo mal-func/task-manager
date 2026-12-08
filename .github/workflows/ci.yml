@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}-request-idempotency-review
   cancel-in-progress: true
 
 jobs:
@@ -72,6 +72,13 @@ jobs:
           JWT_ACCESS_SECRET: ci-only-secret-that-is-at-least-32-characters
           NODE_ENV: test
         run: alembic upgrade head
+      - name: Verify MySQL reminder request idempotency under concurrency
+        env:
+          DATABASE_URL: mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis
+          MYSQL_TEST_DATABASE_URL: mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis
+          JWT_ACCESS_SECRET: ci-only-secret-that-is-at-least-32-characters
+          NODE_ENV: test
+        run: pytest -q tests/test_reminders_mysql_integration.py
       - name: Verify migration downgrade and re-upgrade
         env:
           DATABASE_URL: mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis
