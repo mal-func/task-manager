@@ -63,7 +63,7 @@ describe("AppShell", () => {
   });
 
   it("shows role management only to users with the permission", () => {
-    renderShell("/dashboard", ["roles:manage"]);
+    renderShell("/dashboard", ["users:read"]);
     fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
     expect(screen.getByRole("menuitem", { name: "Users" })).toHaveAttribute("href", "/users");
   });
