@@ -63,7 +63,7 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
     query = select(PlanningSchedule).where(PlanningSchedule.owner_id == owner_id,
         PlanningSchedule.status == "active")
     if scope_ids is not None:
-        query = query.where(or_(PlanningSchedule.node_id.in_(scope_ids), PlanningSchedule.schedule_kind == "availability"))
+        query = query.where(PlanningSchedule.node_id.in_(scope_ids))  # v1 excludes proposed null-node availability schedules
     local_start = left.date() - timedelta(days=1)
     local_end = right.date() + timedelta(days=1)
     query = query.where(or_(
