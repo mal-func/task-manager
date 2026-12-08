@@ -49,6 +49,8 @@ async def planned(from_at: datetime = Query(alias="from"), to_at: datetime = Que
         raise HTTPException(404, detail=("NOT_FOUND", str(exc))) from None
     except ValueError as exc:
         raise HTTPException(400, detail=("VALIDATION_ERROR", str(exc))) from None
+    except RuntimeError as exc:
+        raise HTTPException(503, detail=("DEPENDENCY_NOT_AVAILABLE", str(exc))) from None
 
 
 @router.get("/contextual/{node_id}")
