@@ -21,17 +21,17 @@ function sessionStateLabel(session: EngagementRecord): string {
 
 function sessionDurationLabel(session: EngagementRecord): string | null {
   // Only a segment-derived duration from the tracking read model is authoritative.
-  if (typeof session.grossTrackedSeconds === "number" && Number.isFinite(session.grossTrackedSeconds)) {
-    return `${durationLabel(session.grossTrackedSeconds)} gross tracked`;
-  }
+  const gross = typeof session.grossTrackedSeconds === "number" && Number.isFinite(session.grossTrackedSeconds)
+    ? `${durationLabel(session.grossTrackedSeconds)} gross tracked`
+    : null;
   // The tracking state endpoint reports time in the current Focus/Background
   // state, not the session's total. Never extrapolate across prior pauses/modes.
-  if ((session.status === "focus" || session.status === "background") &&
-      typeof session.currentStateElapsedSeconds === "number" &&
-      Number.isFinite(session.currentStateElapsedSeconds)) {
-    return `${durationLabel(session.currentStateElapsedSeconds)} in current state`;
-  }
-  return null;
+  const currentState = (session.status === "focus" || session.status === "background") &&
+    typeof session.currentStateElapsedSeconds === "number" &&
+    Number.isFinite(session.currentStateElapsedSeconds)
+      ? `${durationLabel(session.currentStateElapsedSeconds)} in current ${session.status === "focus" ? "Focus" : "Background"} state`
+      : null;
+  return [gross, currentState].filter(Boolean).join(" · ") || null;
 }
 
 function areaUsage(area: HierarchyNode, graph: HierarchyGraph) {
