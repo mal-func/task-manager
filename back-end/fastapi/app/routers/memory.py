@@ -156,6 +156,18 @@ async def delete_node(
     node = await db.scalar(select(MemoryNode).where(MemoryNode.id == node_id, MemoryNode.owner_id == user.id))
     if node is None:
         raise HTTPException(404, detail=("NOT_FOUND", "Memory item not found."))
+    tracking_reference = await db.scalar(
+        select(TrackingSessionState.session_id)
+        .join(MemorySession, MemorySession.id == TrackingSessionState.session_id)
+        .where(MemorySession.owner_id == user.id, MemorySession.node_id == node_id)
+        .limit(1)
+    )
+    if tracking_reference is not None:
+        raise HTTPException(
+            409,
+            detail=("TRACKING_SESSION_EXISTS",
+                    "Move or complete tracking sessions before deleting this item."),
+        )
     await db.execute(delete(MemoryRelationship).where(
         MemoryRelationship.owner_id == user.id,
         (MemoryRelationship.source_node_id == node_id) | (MemoryRelationship.target_node_id == node_id),
