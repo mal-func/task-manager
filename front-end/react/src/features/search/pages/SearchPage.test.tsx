@@ -11,7 +11,7 @@ const graph: HierarchyGraph = {
   ],
   relationships: [
     { id: "r1", sourceId: "subject", targetId: "area", type: "part of" },
-    { id: "r2", sourceId: "activity", targetId: "subject", type: "part of" },
+    { id: "r2", sourceId: "activity", targetId: "area", type: "part of" },
   ],
   sessions: [],
 };
@@ -23,7 +23,7 @@ describe("SearchPage", () => {
     expect(screen.getByText("1 result")).toBeInTheDocument();
     const result = screen.getByRole("button", { name: /Read a paper/ });
     expect(within(result).getByText("activity", { exact: true })).toBeInTheDocument();
-    expect(within(result).getByText("Research / Memory / Read a paper")).toBeInTheDocument();
+    expect(within(result).getByText("Research / Read a paper")).toBeInTheDocument();
     fireEvent.change(screen.getByRole("textbox", { name: /search your memory/i }), { target: { value: "different" } });
     expect(onQueryChange).toHaveBeenCalledWith("different");
   });
