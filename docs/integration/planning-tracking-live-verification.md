@@ -99,9 +99,9 @@ The frontend adapter maps these into separate actual and planned view models. So
 ### Agent 4 — reminders (PR #10)
 
 - `GET /reminders?status=` → `{reminders: Reminder[]}`.
-- `POST /reminders` accepts exactly one `scheduleId` / `occurrenceId` and one `fireAt` / `offsetSeconds`; optional `idempotencyKey` is a **body field**. Returns `{reminder}`.
+- `POST /reminders` requires an `Idempotency-Key` header (8–128 chars), accepts exactly one `scheduleId` / `occurrenceId` and one `fireAt` / `offsetSeconds`; returns `{reminder}`.
 - `PATCH /reminders/{id}` accepts `fireAt` or status `scheduled` / `cancelled`; returns `{reminder}`.
-- `POST /reminders/{id}/snooze` accepts exactly one `snoozeUntil` / `durationSeconds`; returns `{reminder}`.
+- `POST /reminders/{id}/snooze` requires an `Idempotency-Key` header (8–128 chars), accepts exactly one `snoozeUntil` / `durationSeconds`; returns `{reminder}`.
 - `POST /reminders/{id}/dismiss` → `{reminder}`.
 - `GET /reminders/notifications?unreadOnly=&limit=` → `{notifications: Notification[]}`.
 - `POST /reminders/notifications/{id}/read` → `{notification}`.
@@ -109,14 +109,14 @@ The frontend adapter maps these into separate actual and planned view models. So
 - Reminder response contains target IDs and an optional delivered notification; it does not expose target title until notification data exists. The frontend resolves scheduled reminder titles from loaded schedule/occurrence lists.
 - Agent 4's README requires a separate worker process and a migration; neither is deployed by this frontend PR.
 
-Frontend reminder creation now sends `idempotencyKey` in the documented body field, and snooze sends `durationSeconds`.
+Frontend reminder create and snooze now send the required `Idempotency-Key` header; the request bodies contain only reminder command fields.
 
 ## Source-level fixes made during this audit
 
 - Focus group membership is derived from each returned session's `focusGroupId`, because Agent 1's current group payload has no `sessionIds`.
 - Removed the unused wrapper for nonexistent `GET /tracking/focus-groups/current`.
 - Schedule and recurrence creation now send the required `Idempotency-Key` headers.
-- Reminder creation sends `idempotencyKey` in the body; snooze/dismiss/read no longer send an undocumented idempotency header.
+- Reminder create and snooze send the required `Idempotency-Key` header; their JSON bodies contain only command fields.
 - Custom recurrence now exposes weekday controls; weekly/custom rules require selected days.
 - Failed reminder status is represented.
 - Paused/completed duration is not rendered as zero when segment history is absent.
