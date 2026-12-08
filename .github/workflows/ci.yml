@@ -31,7 +31,12 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-      - run: npm run build
+      - name: Build production frontend with PerOSna configuration
+        env:
+          VITE_APP_NAME: PerOSna
+          VITE_APP_ENV: production
+          VITE_API_BASE_URL: /api/v1
+        run: npm run build
 
   backend:
     name: FastAPI tests and MySQL integration
