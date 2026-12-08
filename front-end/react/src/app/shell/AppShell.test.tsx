@@ -70,7 +70,7 @@ describe("AppShell", () => {
   });
 
   it("signs out and returns to login", async () => {
-    renderShell();
+    renderShell("/tracking");
     fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Log out" }));
     expect(logout).toHaveBeenCalledTimes(1);
