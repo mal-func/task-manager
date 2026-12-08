@@ -33,9 +33,9 @@ export function ScheduleForm({
     initial?.targetDurationSeconds ? String(Math.round(initial.targetDurationSeconds / 60)) : "",
   );
   const [dateOnly, setDateOnly] = useState(!!(initial?.plannedStartDate || initial?.plannedEndDate));
-  const [startDate, setStartDate] = useState(initial?.plannedStartDate ?? new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState(initial?.plannedStartDate ?? "");
   const [endDate, setEndDate] = useState(
-    initial?.plannedEndDate ?? new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
+    initial?.plannedEndDate ?? "",
   );
   const usesDateBoundaries = (kind === "period" || kind === "availability") && dateOnly;
   const requiresNode = kind !== "availability";
