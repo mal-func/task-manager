@@ -66,7 +66,7 @@ export function unclassifiedNodes(graph: HierarchyGraph): HierarchyNode[] {
  * trustworthy state or duration and must not be treated as active/completed.
  */
 export function isSupportedEngagementRecord(session: HierarchyGraph["sessions"][number]): boolean {
-  return Boolean(session.status) || !(session.timerState === "completed" && session.endedAt === null);
+  return Boolean(session.status) || !(session.timerState === "completed" && session.endedAt == null);
 }
 
 export function latestEngagements(graph: HierarchyGraph): HierarchyNode[] {
