@@ -1,5 +1,7 @@
 # Planning and tracking UI feature checklist
 
+**Live verification status:** Not approved. See [the 2026-12-08 backend contract audit and browser verification record](./planning-tracking-live-verification.md) for source-level API confirmation and the seven scenarios still requiring an integrated staging deployment.
+
 Branch: `feature/perosna-planning-tracking-ui`
 Pull request: [#11](https://github.com/mal-func/task-manager/pull/11)
 Scope: planning/tracking feature components only. No merge or route integration is included.
