@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { timelineApi } from "./api/timelineApi";
 import { TimelineView } from "./TimelineView";
+import "../tracking/planning-tracking.css";
 
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
