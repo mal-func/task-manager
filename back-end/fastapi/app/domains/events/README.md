@@ -78,6 +78,6 @@ The suite includes recorder idempotency (including mismatched-key rejection) and
 
 ## Integrated producer and migration status
 
-The release-candidate branch wires planning and recurrence mutations to the shared recorder in their owning database transactions. The integration migration is `0004_perosna_domains`; it provisions `domain_events` together with tracking, planning, recurrence and reminder tables. The application and Alembic metadata import all domain models, and all domain routers are registered under `/api/v1`.
+The release-candidate branch wires planning and recurrence mutations to the shared recorder in their owning database transactions. The integration migration is `0004_perosna_domains`; it provisions `domain_events` together with tracking, planning, recurrence and reminder tables. The application imports all domain models at runtime, and all domain routers are registered under `/api/v1`. Alembic keeps legacy metadata isolated and revision 0004 explicitly creates the domain tables.
 
 The recorder performs a locking/current read only after a unique-key insert race, avoiding stale consistent-read snapshots under MySQL REPEATABLE READ without introducing unnecessary gap locks on the initial lookup.
