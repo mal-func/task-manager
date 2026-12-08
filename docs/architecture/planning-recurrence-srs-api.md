@@ -1,6 +1,6 @@
 # PerOSna planning and recurrence SRS checklist and API contracts
 
-Status: implementation review for `agent/perosna-planning-recurrence`. This document records the implemented v1 semantics and explicitly marks the remaining integration boundary. It does not authorize merging or integration.
+Status: implementation review for `agent/perosna-planning-recurrence`. The v1 acceptance baseline is `period`, `time_block`, and `deadline`. User-level `availability` is implemented as an additive proposal, but is **not part of the v1 acceptance baseline** and requires explicit product approval. This document does not authorize merging or integration.
 
 ## 1. Scope and ownership
 
@@ -18,18 +18,18 @@ Status: implementation review for `agent/perosna-planning-recurrence`. This docu
 | `period` | Required | At least one planned boundary; date-only or offset-aware instants | Broad planned window; child nodes need not be scheduled |
 | `time_block` | Required | Both `plannedStartAt` and `plannedEndAt` | Bounded timed commitment |
 | `deadline` | Required | `deadlineAt` | Due instant, independent of planned end |
-| `availability` | Null | Both date-only boundaries or both offset-aware instant boundaries | User-level availability, not a commitment |
 
 Validation rules:
 - Instants must include an explicit UTC offset and are persisted/returned in UTC.
 - Date-only values remain date-only; no midnight UTC is fabricated.
 - A request cannot mix date-only and instant boundaries.
-- End must not precede start; availability requires a strictly positive timed interval.
-- Availability cannot include a node, deadline, or target duration.
-- Availability has no effect on tracking or actual-time accounting.
-- V1 availability is one-off only. Recurring availability is not exposed.
+- End must not precede start.
 
-Target duration is an optional estimate on supported non-availability schedule kinds. It is not measured actual time.
+Target duration is an optional estimate on supported v1 schedule kinds. It is not measured actual time.
+
+### Proposed extension: user-level availability (product approval required)
+
+The implementation additionally supports `scheduleKind=availability` with `nodeId=null`, a complete pair of date-only or offset-aware instant boundaries, and no deadline or target duration. It is user-level capacity, not a commitment, and must never affect tracking or actual-time accounting. The implementation currently supports one-off windows only. This is an additive product/API extension, not an accepted v1 SRS requirement. Until product approval is recorded, availability-specific behavior and tests are excluded from the v1 acceptance gate.
 
 ## 3. Confirmed recurrence semantics
 
@@ -71,7 +71,7 @@ For a planning calendar request with `scopeNodeId`, scope is the selected node p
 - `part of`: child source -> parent target
 - `contains`: parent source -> child target
 
-Cross-links are excluded. Traversal is cycle-safe. User-level availability windows remain visible in scoped calendars. An exact `nodeId` filter on a schedules/occurrences list is not a descendant-scope query.
+Cross-links are excluded. Traversal is cycle-safe. An exact `nodeId` filter on a schedules/occurrences list is not a descendant-scope query. If the proposed availability extension is approved, user-level availability must be included in scoped planning-calendar and planned-timeline reads. The current PR #8 planning calendar includes it, but the current PR #9 planned-timeline implementation filters `nodeId IN descendantIds` and therefore excludes null-node availability; this is a known cross-workstream mismatch, not a confirmed aligned behavior.
 
 ## 5. Planned versus actual contract
 
@@ -92,7 +92,7 @@ All routes require authentication. Mutations require the application's CSRF prot
 - `POST /planning/schedules`: create one-off schedule; requires `Idempotency-Key`; returns 201 on create, original resource on replay, 409 on key/payload mismatch.
 - `PATCH /planning/schedules/{id}`: patch fields; validates the complete resulting schedule.
 - `DELETE /planning/schedules/{id}`: soft-cancels the schedule.
-- `GET /planning/calendar?from=&to=&scopeNodeId=&includeUnscheduled=`: date/time range calendar, optional primary-descendant scope, optional unscheduled schedulable nodes. Availability is included in scoped results.
+- `GET /planning/calendar?from=&to=&scopeNodeId=&includeUnscheduled=`: date/time range calendar, optional primary-descendant scope, optional unscheduled schedulable nodes. The v1 baseline contains node-attached schedules. The implementation's optional availability extension currently adds null-node windows to scoped results; this remains pending product approval and must be mirrored by `/timeline/planned` if approved.
 
 Schedule response fields: `id`, `nodeId`, `scheduleKind`, `plannedStartAt`, `plannedEndAt`, `plannedStartDate`, `plannedEndDate`, `deadlineAt`, `targetDurationSeconds`, `timezone`, `status`, timestamps, and `idempotencyKey`.
 
@@ -115,8 +115,8 @@ Occurrence response fields: `id`, `recurrenceRuleId`, `nodeId`, `occurrenceKey`,
 | Timed blocks require both boundaries and reject reversed windows | Covered by schema tests |
 | Deadlines remain independent of planned end | Covered by schema tests |
 | Target duration is nonnegative and optional | Schema constraint |
-| Availability is user-level, bounded, homogeneous date/instant window | Covered by schema tests |
-| Invalid availability combinations rejected | Covered by schema tests |
+| Proposed availability extension has complete homogeneous date/instant bounds and null node | Implemented/tested, but excluded from v1 acceptance pending product approval |
+| Proposed availability rejects node/deadline/target duration combinations | Implemented/tested, but excluded from v1 acceptance pending product approval |
 | Supported hierarchy node types enforced at API boundary | Implemented in planning/recurrence target lookup |
 | Primary descendant scope excludes cross-links and handles cycles | Service traversal; descendant/cross-link test |
 | Rule create idempotency and key conflict behavior | Implemented; persistence constraint verified |
@@ -128,16 +128,32 @@ Occurrence response fields: `id`, `recurrenceRuleId`, `nodeId`, `occurrenceKey`,
 | Rescheduling preserves original and links replacement | Unit tests |
 | Occurrence owner/node/rule identity inherited at materialization | Materialization test assertions |
 | Planned records do not create tracking records | Domain separation contract; no cross-domain writes |
-| Recurrence occurrences included in planning calendar response | Not yet verified in this branch review; keep as integration acceptance test |
+| Planned timeline and planning calendar agree on scoped availability | **Fail / open:** planning calendar includes availability; PR #9 planned timeline excludes null-node rows |
+| Recurrence occurrences included in planning calendar response | Not a v1 planning-calendar requirement; `/timeline/planned` is the combined planned-chronology read model |
 | Cross-owner API isolation for every endpoint | Owner predicates implemented; endpoint-level adversarial tests remain required |
 | Migration/model registration and route registration in application entrypoint | Agent 0 integration responsibility; not performed here |
 
-## 8. Release acceptance tests still required
+## 8. Recurrence and occurrence edge cases not yet fully specified or verified
+
+The following are not covered sufficiently to claim complete v1 semantics:
+
+1. **In-progress occurrences during rule edits:** the implementation reconciles only `pending` and `overdue` generated rows. The product rule for an `in_progress` occurrence whose recurrence definition changes is not stated.
+2. **Ended-rule edits:** termination prevents reactivation, but the API still permits changing rule parameters while status is `ended`. Decide whether ended definitions are immutable apart from metadata.
+3. **Reschedule idempotency:** a repeated reschedule returns a closed-occurrence conflict rather than replaying the replacement. There is no occurrence-mutation `Idempotency-Key`/request ledger; decide whether this is acceptable for client retry behavior.
+4. **Concurrent materialization transaction scope:** unique `(ownerId, recurrenceRuleId, occurrenceKey)` prevents duplicates, but a uniqueness race can roll back the current request's whole materialization transaction. Verify retry/reload behavior under partial overlap of two date-range requests.
+5. **DST gaps longer than three hours / skipped civil dates:** `local_wall_time` searches forward for at most 180 minutes. Historical timezone changes or whole-date skips can exceed this bound; decide supported historical range and resolution policy.
+6. **Recurrence range bounds and cost:** there is no explicit maximum date span or generated-row cap per occurrence query beyond per-rule `maxOccurrences`. Add request bounds/pagination or a materialization budget for large ranges.
+7. **Occurrence status and due semantics:** `in_progress` occurrences are not auto-overdue; only `pending` is transitioned by `mark_overdue`. Confirm whether an abandoned in-progress occurrence should remain in progress or become missed after its window.
+8. **Rule edit and reminder reconciliation:** changed future occurrences can be dismissed and replacements materialized on a later query; verify reminder definitions for dismissed/re-keyed occurrences are cancelled and replacement reminders are materialized exactly once.
+9. **Date-only reminder scheduling:** explicit `fireAt` is accepted for a date-only occurrence, but automatic worker synchronization intentionally skips date-only rules without `localTime`. Confirm the UX/API ownership for creating such reminders.
+10. **Exception model:** skipped/dismissed statuses and rescheduled replacement rows represent exceptions; there is no separate first-class recurrence-exception resource or API. Confirm that this is sufficient.
+
+## 9. Release acceptance tests still required
 
 Before declaring the full product integration complete:
 1. Exercise all routes with two authenticated owners and prove neither can read, patch, pause, resume, reschedule, or delete the other's records.
 2. Run concurrent same-key and same-payload rule/schedule POSTs and assert one persisted row and one stable resource identity.
 3. Run concurrent materialization for the same rule/date range against the production MySQL dialect and assert one row per occurrence key.
-4. Verify calendar output includes schedules, recurrence instances, availability, and descendants while excluding cross-links.
+4. Verify calendar output includes baseline schedules and recurrence instances within primary descendants while excluding cross-links. If availability is product-approved, verify that both planning calendar and planned timeline include null-node availability in scoped views; otherwise keep it outside v1 acceptance.
 5. Apply the Alembic migration on a clean database and an existing database, then upgrade/downgrade/re-upgrade.
 6. Verify planned/actual analytics use tracking segments only for actual time.
