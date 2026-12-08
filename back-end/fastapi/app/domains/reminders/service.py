@@ -298,7 +298,7 @@ async def snooze_reminder(
     request_hash: str | None = None,
 ) -> Reminder:
     now = as_utc(now or utc_now())
-    until = as_utc(snooze_until)
+    until = as_utc(snooze_until).replace(microsecond=0)
     reminder = await db.scalar(select(Reminder).where(
         Reminder.id == reminder_id, Reminder.owner_id == owner_id
     ).with_for_update())
