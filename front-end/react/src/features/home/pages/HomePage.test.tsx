@@ -59,10 +59,18 @@ describe("HomePage tracking projection", () => {
     expect(areaRow).toHaveTextContent("4 sessions · unique time unavailable");
   });
 
-  it("does not sum overlapping session durations into a misleading Life Area total", () => {
-    render(<HomePage graph={graph} onExplore={() => undefined} onCreate={() => undefined}/>);
+  it("does not sum overlapping Focus and Background intervals into a misleading Life Area total", () => {
+    const overlapping: HierarchyGraph = {
+      ...graph,
+      sessions: [
+        { id: "focus-overlap", nodeId: "activity", title: "Read a paper", startedAt: "2026-12-08T10:00:00Z", endedAt: "2026-12-08T10:30:00Z", status: "focus", grossTrackedSeconds: 1800 },
+        { id: "background-overlap", nodeId: "write", title: "Write notes", startedAt: "2026-12-08T10:10:00Z", endedAt: "2026-12-08T10:40:00Z", status: "background", grossTrackedSeconds: 1800 },
+      ],
+    };
+    render(<HomePage graph={overlapping} onExplore={() => undefined} onCreate={() => undefined}/>);
     const areaRow = screen.getByRole("button", { name: /Research/ });
-    expect(areaRow).toHaveTextContent("4 sessions · unique time unavailable");
+    expect(areaRow).toHaveTextContent("2 sessions · unique time unavailable");
+    expect(areaRow).not.toHaveTextContent("60m");
     expect(areaRow).not.toHaveTextContent("gross tracked");
   });
 });
