@@ -44,4 +44,10 @@ describe("InboxPage", () => {
     expect(taskSelect.querySelector('option[value="activity"]')).toBeInTheDocument();
     expect(taskSelect.querySelector('option[value="area"]')).not.toBeInTheDocument();
   });
+
+  it("shows the clear Inbox empty state", () => {
+    render(<InboxPage graph={{ nodes: [], relationships: [], sessions: [] }} onOpen={vi.fn()} onAssign={vi.fn()}/>);
+    expect(screen.getByRole("heading", { name: "Your inbox is clear" })).toBeInTheDocument();
+    expect(screen.getByText("New unclassified captures will appear here.")).toBeInTheDocument();
+  });
 });
