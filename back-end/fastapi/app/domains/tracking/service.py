@@ -465,8 +465,50 @@ async def get_tracking_state(db: AsyncSession, user: User, at=None,
     rows = await db.execute(select(MemorySession, TrackingSessionState).join(
         TrackingSessionState, TrackingSessionState.session_id == MemorySession.id
     ).where(MemorySession.owner_id == user.id).order_by(MemorySession.started_at.desc()))
+    session_rows = list(rows)
+    session_ids = [session.id for session, _projection in session_rows]
+    segments_by_session = {session_id: [] for session_id in session_ids}
+    if session_ids:
+        stored_segments = await db.scalars(
+            select(TrackingSegment)
+            .where(
+                TrackingSegment.owner_id == user.id,
+                TrackingSegment.session_id.in_(session_ids),
+            )
+            .order_by(TrackingSegment.started_at, TrackingSegment.id)
+        )
+        for segment in stored_segments:
+            segments_by_session[segment.session_id].append({
+                "id": segment.id,
+                "sessionId": segment.session_id,
+                "mode": segment.mode,
+                "startedAt": utc(segment.started_at).isoformat(),
+                "endedAt": utc(segment.ended_at).isoformat() if segment.ended_at else None,
+            })
+        corrections = await db.scalars(
+            select(TrackingCorrection)
+            .where(
+                TrackingCorrection.owner_id == user.id,
+                TrackingCorrection.session_id.in_(session_ids),
+            )
+            .order_by(TrackingCorrection.corrected_at.desc(), TrackingCorrection.id.desc())
+        )
+        latest_corrections = {}
+        for correction in corrections:
+            latest_corrections.setdefault(correction.session_id, correction)
+        for session_id, correction in latest_corrections.items():
+            segments_by_session[session_id] = [
+                {
+                    "id": f"correction:{correction.id}:{index}",
+                    "sessionId": session_id,
+                    "mode": item["mode"],
+                    "startedAt": utc(datetime.fromisoformat(item["startedAt"])).isoformat(),
+                    "endedAt": utc(datetime.fromisoformat(item["endedAt"])).isoformat(),
+                }
+                for index, item in enumerate(correction.segments_json)
+            ]
     sessions = []
-    for session, projection in rows:
+    for session, projection in session_rows:
         elapsed = (max(0, int((at - utc(projection.current_state_since)).total_seconds()))
             if projection.current_state_since and projection.status in ACTIVE_MODES else 0)
         needs_review = (
@@ -485,12 +527,23 @@ async def get_tracking_state(db: AsyncSession, user: User, at=None,
             "persistentBackground": projection.persistent_background,
             "inactivityReviewRecommended": needs_review,
             "currentStateElapsedSeconds": elapsed,
+            "segments": segments_by_session.get(session.id, []),
         })
     state = await db.get(UserTrackingState, user.id)
     group = await db.get(FocusGroup, state.current_focus_group_id) if state and state.current_focus_group_id else None
+    current_group = None
+    if group and not group.ended_at:
+        current_group = {
+            "id": group.id,
+            "title": group.title,
+            "sessionIds": [
+                item["id"] for item in sessions
+                if item["status"] == "focus" and item["focusGroupId"] == group.id
+            ],
+        }
     return {
-        "currentFocusGroup": ({"id": group.id, "title": group.title}
-            if group and not group.ended_at else None),
+        "serverNow": at.isoformat(),
+        "currentFocusGroup": current_group,
         "sessions": sessions, "revision": state.revision if state else 0,
         "trackingStartedAt": utc(state.tracking_started_at).isoformat()
             if state and state.tracking_started_at else None,
