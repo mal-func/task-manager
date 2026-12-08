@@ -68,7 +68,7 @@ Multiple workers are supported on MySQL 8.0+ with InnoDB row-level locking and `
 3. Import planning, recurrence, reminder, and user models before Alembic metadata discovery.
 4. Mount the router in `app/main.py` under `/api/v1`; main.py is outside this workstream.
 5. Deploy and monitor a dedicated worker process. Do not run the polling loop in every API process.
-6. CI runs `tests/test_reminders_mysql_integration.py` against MySQL 8/InnoDB after migrations. It covers concurrent duplicate create requests, concurrent snooze retries, and key/payload mismatch. Keep the separate live multi-worker delivery contention test as a release acceptance test before enabling multiple production workers.
+6. CI runs `tests/test_reminders_mysql_integration.py` against MySQL 8/InnoDB after migrations. It covers concurrent duplicate create requests, concurrent snooze retries, key/payload mismatch, and two independent worker sessions contending for one due reminder. The contention test holds the first worker's row lock during provider delivery and verifies the second worker skips it, with one provider call, one delivery attempt, one notification, and a delivered final state. This validates database-level session contention; before enabling multiple production worker processes with an external provider, run a deployment-level process contention smoke test and verify that the provider honors the delivery key.
 
 ## Request-idempotency retry semantics
 
