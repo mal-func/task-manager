@@ -11,7 +11,7 @@ const graph: HierarchyGraph = {
   ],
   relationships: [
     { id: "r1", sourceId: "subject", targetId: "area", type: "part of" },
-    { id: "r2", sourceId: "activity", targetId: "subject", type: "part of" },
+    { id: "r2", sourceId: "activity", targetId: "area", type: "part of" },
   ],
   sessions: [
     { id: "s1", nodeId: "activity", title: "Read paper", startedAt: "2026-10-01T10:00:00Z", endedAt: "2026-10-01T11:00:00Z", status: "completed" as const, grossTrackedSeconds: 3600 },
@@ -30,7 +30,7 @@ describe("ExplorePage", () => {
     expect(screen.getByText(/Actual engagement history/)).toBeInTheDocument();
     expect(screen.getByText("Gross tracked duration unavailable")).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText("Search within Research…"), { target: { value: "paper" } });
-    expect(screen.getByText("Research / Memory / Read paper")).toBeInTheDocument();
+    expect(screen.getByText("Research / Read paper")).toBeInTheDocument();
   });
 
   it("renders activity context, ongoing duration, and contextual action creation", () => {
