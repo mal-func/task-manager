@@ -45,7 +45,7 @@ async def test_schedule_and_recurrence_lifecycle_is_recorded_atomically():
         await db.commit()
 
         today = datetime.now(timezone.utc).date()
-    start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc) + timedelta(hours=9)
+        start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc) + timedelta(hours=9)
         end = start + timedelta(hours=1)
         await create_schedule(
             ScheduleCreate.model_validate({
