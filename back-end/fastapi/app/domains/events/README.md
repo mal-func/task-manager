@@ -9,7 +9,7 @@ Events are immutable. Corrections are new events (normally `session_corrected`) 
 - `GET /events?from=&to=&eventType=&limit=&offset=`: authenticated user's events.
 - `GET /events/{entity_type}/{entity_id}?from=&to=&limit=&offset=`: events for one entity.
 - `GET /events/{entity_type}/{entity_id}/history`: compatibility alias.
-- `GET /timeline/actual?from=&to=`: actual tracking segments, concurrent overlaps, transitions and derived unassigned intervals.
+- `GET /timeline/actual?from=&to=&timezone=`: actual tracking segments, concurrent overlaps, transitions and derived unassigned intervals; `timezone` is a validated IANA display timezone (defaults to UTC), while instants remain UTC.
 - `GET /timeline/planned?from=&to=&scopeNodeId=&includeUnscheduled=`: planning schedules and recurrence occurrences.
 - `GET /timeline/contextual/{node_id}?from=&to=`: lifecycle/engagement events for the node and primary descendants.
 
@@ -28,18 +28,19 @@ Tracking, planning and recurrence producers must call `record_event` from their 
 | Shared transactional recorder | `record_event` flushes without commit; callers share their transaction; owner-scoped idempotency key | Implemented |
 | Event ordering | Queries order by `occurred_at, id`; `recorded_at` is retained separately for audit | Implemented |
 | User isolation | Every event query includes authenticated `owner_id`; entity and contextual queries are owner-scoped | Implemented |
-| Tracking producer | Tracking workstream's service calls `record_event`; no tracking-specific event table is required or queried here | Producer implementation is owned by tracking workstream |
+| Tracking producer | Tracking workstream calls `record_event` for session transitions, inactivity review, focus-group creation/closure and member additions/removals | Implemented in tracking workstream; canonical vocabulary listed in `event_types.py` |
 | Planning producer | Schedule create/update/cancel and deadline changes must call `record_event` in the same transaction | Awaiting planning workstream |
 | Recurrence producer | Rule changes, occurrence generation, skip/complete/reschedule must call `record_event` in the same transaction | Awaiting recurrence workstream |
 | Actual timeline | Authoritative tracking segments plus correction overlays; overlapping Focus/Background intervals are preserved; unassigned time is the complement of assigned intervals | Implemented; runtime requires tracking domain |
 | Pauses and open intervals | Per-session gaps and paused projection are returned separately; open segments are clipped at `as_of` | Implemented; runtime requires tracking domain |
 | Historical correction audit | Canonical correction events remain in event history; corrected segments replace effective intervals without deleting source events | Implemented subject to tracking correction contract |
-| Timezone boundaries | Offset-aware inputs, UTC normalization, half-open `[from,to)` range semantics; date-only planning evaluated in schedule timezone | Implemented |
+| Timezone boundaries | Offset-aware UTC instants; actual timeline accepts/returns validated IANA display timezone; date-only planning evaluated in each schedule/rule timezone | Implemented; frontend adapter query forwarding is tracked in PR #11 |
 | Contextual chronology | Node and primary descendants only; event lookup includes node/entity/session identifiers | Implemented |
 | Explicit hierarchy only | Descendant traversal uses only `part of` and `contains`; temporal proximity and `related to` do not create hierarchy | Implemented |
 | Global event history API | Authenticated `GET /events` and entity history endpoints | Implemented |
 | Timeline API | `GET /timeline/actual`, `/planned`, and `/contextual/{node_id}` contracts | Implemented; router registration is integration-owned |
 | MySQL schema and API registration | Migration and `main.py` router registration are outside this domain branch's ownership | Awaiting integration workstream |
+| Dependency strategy | Planned-timeline model imports are lazy and fail at request time with an explicit PR #8/base dependency message; tests use real Agent 2 models when available and skip only when absent | Implemented |
 
 ## Producer coverage and API contracts
 
@@ -72,4 +73,4 @@ Call this before the owning transaction commits. The recorder deliberately does 
 
 ### Test evidence
 
-The suite includes recorder idempotency and owner-isolation checks, append-only mutation rejection, event timestamp validation, interval union/complement unit tests, and a tracking-backed overlapping-session integration test. The tracking-backed integration test is conditionally skipped when the tracking workstream is not present on the selected base branch; it executes once those models are available. CI results are authoritative for the current branch head.
+The suite includes recorder idempotency and owner-isolation checks, append-only mutation rejection, event timestamp validation, interval union/complement and unknown-tracking-boundary regression tests, and integration tests against the actual Agent 1 tracking models plus canonical recorder and Agent 2 planning/recurrence models plus canonical recorder. Cross-domain integration tests use `pytest.importorskip` only when the corresponding producer model package is not on the selected base; they execute against the real ORM models when those dependencies are present. The planning integration test verifies that null-node user-level availability remains visible under `scopeNodeId`. CI results are authoritative for the current branch head.
