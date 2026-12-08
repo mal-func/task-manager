@@ -1,5 +1,6 @@
 """Read-only timeline endpoints."""
 from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
@@ -22,10 +23,15 @@ def _check_range(start: datetime, end: datetime):
 
 @router.get("/actual")
 async def actual(from_at: datetime = Query(alias="from"), to_at: datetime = Query(alias="to"),
+    timezone_name: str = Query(default="UTC", alias="timezone"),
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     _check_range(from_at, to_at)
     try:
-        return success(await reconstruct_actual_timeline(db, user.id, from_at, to_at))
+        ZoneInfo(timezone_name)
+    except ZoneInfoNotFoundError:
+        raise HTTPException(400, detail=("VALIDATION_ERROR", "timezone must be a valid IANA timezone.")) from None
+    try:
+        return success(await reconstruct_actual_timeline(db, user.id, from_at, to_at, timezone_name=timezone_name))
     except ValueError as exc:
         raise HTTPException(400, detail=("VALIDATION_ERROR", str(exc))) from None
 
