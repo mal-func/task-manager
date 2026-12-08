@@ -46,7 +46,8 @@ def _complement(intervals: list[tuple[datetime, datetime]], start: datetime, end
 
 
 async def reconstruct_actual_timeline(db: AsyncSession, owner_id: str, from_at: datetime,
-                                      to_at: datetime, as_of: datetime | None = None) -> dict:
+                                      to_at: datetime, as_of: datetime | None = None,
+                                      timezone_name: str = "UTC") -> dict:
     # Tracking is an independently developed domain. Import its authoritative
     # persistence models only when reconstructing actual intervals so this module
     # remains importable in the events/timeline workstream before tracking lands.
