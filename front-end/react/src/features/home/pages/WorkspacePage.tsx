@@ -39,8 +39,6 @@ function CreateDialog({ type, parent, areas, nodes, onClose, onSave, pending }: 
 
 export default function WorkspacePage() {
   const query = useHierarchy();
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const client = useQueryClient();
   const [view, setView] = useState<WorkspaceView>("home");
