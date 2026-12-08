@@ -143,6 +143,8 @@ async def _target_payload(
         raise LookupError("Planning schedule not found.")
     if schedule.status != "active":
         raise ValueError("A cancelled or superseded schedule cannot receive a reminder.")
+    if schedule.schedule_kind == "availability":
+        raise ValueError("Availability windows cannot receive reminders.")
     node = await db.scalar(select(MemoryNode).where(
         MemoryNode.id == schedule.node_id, MemoryNode.owner_id == owner_id
     ))
