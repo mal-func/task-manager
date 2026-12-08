@@ -11,10 +11,10 @@ describe("timelineApi.actual",()=>{
   intervals:[],pausedIntervals:[],unassignedIntervals:[],events:[],
  });});
  it("forwards the selected IANA timezone while keeping range instants",async()=>{
-  await timelineApi.actual({from:"2026-12-07",to:"2026-12-07",timezone:"Asia/Kolkata"});
+  await timelineApi.actual({from:"2026-12-07",to:"2026-12-08",timezone:"Asia/Kolkata"});
   expect(mocks.get).toHaveBeenCalledWith("/timeline/actual",{
    from:"2026-12-07T00:00:00.000Z",
-   to:"2026-12-07T23:59:59.999Z",
+   to:"2026-12-08T00:00:00.000Z",
    timezone:"Asia/Kolkata",
   });
  });
