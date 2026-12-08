@@ -124,3 +124,10 @@ Frontend agents can work in parallel using mocked responses before backend endpo
 ## Coordinator handoff update (2026-12-08)
 
 The release candidate is assembled on `integration/perosna-release-candidate`. PRs #7–#12 have been merged into that branch after their individual CI checks passed. The coordinator owns the integration migration, model metadata imports, FastAPI router registration, event producer completion, availability alignment and global Tracking/Timeline route exposure. The feature branches remain available for audit; `main` has not been changed by this integration pass.
+
+
+## Release integration (2026-12-08)
+
+The PerOSna release candidate was merged into `main` as PR #13 (merge commit `9d5929427313c06e48f83486d68898fe26f7e77f`). The merged release includes the six-domain FastAPI architecture, the React hierarchy workspace, concurrent tracking, planning and recurrence, reminders, the event store, global timeline and the React + FastAPI production deployment path.
+
+The release-candidate CI passed frontend lint, unit tests and production build; FastAPI/Ruff and MySQL integration; migration upgrade/downgrade/re-upgrade; concurrent reminder idempotency; production Compose validation; reminder-worker startup; and Playwright browser end-to-end tests. Production image publication is gated on the main-branch CI run.
