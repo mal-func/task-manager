@@ -85,7 +85,7 @@ services:
     build:
       context: ${FRONTEND_BUILD_CONTEXT:-../../front-end/react}
       args:
-        VITE_APP_NAME: CDIS
+        VITE_APP_NAME: PerOSna
         VITE_APP_ENV: production
         # Relative path — resolves against whatever origin the browser
         # actually loaded the page from, so the exact public URL never

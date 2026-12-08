@@ -1,8 +1,8 @@
-# CDIS deployment
+# PerOSna deployment
 
-This directory contains the integrated runtime and operations layer for the canonical CDIS template: Docker Compose, the Apache reverse proxy, deploy/rollback/health/HTTPS scripts and the shared Playwright end-to-end suite.
+This directory contains the integrated runtime and operations layer for the PerOSna personal operating system: Docker Compose, the Apache reverse proxy, deploy/rollback/health/HTTPS scripts and the shared Playwright end-to-end suite.
 
-It supports two frontend implementations (React and Vue) and two backend implementations (Express and FastAPI). The base Compose files default to React + Express; overlays select Vue and/or FastAPI.
+It supports two frontend implementations (React and Vue) and two backend implementations (Express and FastAPI). PerOSna's supported production combination is React + FastAPI. The Compose overlays retain compatibility with Vue and Express for older deployments. The FastAPI overlay also runs a dedicated reminder worker that synchronizes recurrence reminders and delivers in-app notifications; it is started and restarted with the application stack.
 
 ## Architecture
 
@@ -25,9 +25,9 @@ The frontend uses the relative API base path /api/v1 in container builds. The pr
 deployment/
 ├── compose/
 │   ├── compose.dev.yaml                 # MySQL only for host-based development
-│   ├── compose.yaml                     # local full stack, React + Express defaults
+│   ├── compose.yaml                     # local full stack base
 │   ├── compose.fastapi.yaml             # local FastAPI backend overlay
-│   ├── compose.production.yaml          # production base, React + Express defaults
+│   ├── compose.production.yaml          # production base
 │   ├── compose.production.vue.yaml      # production Vue frontend overlay
 │   ├── compose.production.fastapi.yaml  # production FastAPI backend overlay
 │   ├── compose.https-init.yaml           # certificate bootstrap
@@ -67,16 +67,16 @@ cp env/production.env.example compose/.env
 
 2. Set local values for PUBLIC_ORIGIN, DB_PASSWORD, DB_ROOT_PASSWORD and JWT_ACCESS_SECRET in compose/.env. The local E2E admin defaults are documented in compose.yaml; keep the stack bound to loopback and do not expose it publicly.
 
-3. The default is React + Express:
+3. The PerOSna default is React + FastAPI:
 
 ~~~bash
 ./scripts/e2e-up.sh
 ~~~
 
-To use React + FastAPI:
+To exercise the legacy Express backend instead:
 
 ~~~bash
-CDIS_BACKEND=fastapi ./scripts/e2e-up.sh
+CDIS_BACKEND=express ./scripts/e2e-up.sh
 ~~~
 
 To use Vue, add this line to compose/.env before running the script:
@@ -85,7 +85,7 @@ To use Vue, add this line to compose/.env before running the script:
 FRONTEND_BUILD_CONTEXT=../../front-end/vue
 ~~~
 
-Combine that setting with CDIS_BACKEND=fastapi to run Vue + FastAPI. The script builds and starts the stack, waits for /health, then runs the one-off migration and seed service. The local proxy is available at http://localhost:8080.
+Combine that setting with CDIS_BACKEND=fastapi to run Vue + FastAPI. The script runs the one-off migration and seed service first (which starts MySQL and waits for its health check), then builds and starts the application stack and waits for the API /health endpoint. The local proxy is available at http://localhost:8080.
 
 To stop the default stack:
 
@@ -107,25 +107,18 @@ npm run test:e2e
 
 Start the selected stack first with e2e-up.sh. The suite uses E2E_BASE_URL (default http://localhost:8080), E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD. The test environment must allow registration and provide the seeded admin account used by the suite.
 
-The repository workflows exercise these integrated combinations:
-- React + Express in the primary CI workflow.
-- React + FastAPI in the FastAPI backend integration workflow.
-- Vue + Express and Vue + FastAPI in the Vue backend matrix workflow.
-
-These workflows provide automated validation; check the actual workflow run before treating a particular commit as passed.
+The primary CI workflow runs frontend lint, tests and production build; FastAPI tests; MySQL migrations, downgrade/re-upgrade and API smoke checks. The integrated E2E job additionally builds and exercises the React + FastAPI + MySQL stack through the reverse proxy with Playwright on the release-candidate branch, pull requests to main, and main. Check the actual workflow run before treating a commit as passed.
 
 ## Production images
 
-The root **.github/workflows/ci.yml** publish job runs on pushes to main after the primary CI and additional-stack validation jobs succeed. It builds and pushes multi-platform images to GHCR for all four implementations:
+The root **.github/workflows/ci.yml** publish job runs on pushes to main only after frontend checks, FastAPI/MySQL integration and the browser E2E job succeed. It builds and pushes the production React frontend and FastAPI backend images to GHCR:
 
-| Implementation | Production environment variable |
+| Image | Production environment variable |
 |---|---|
-| React frontend | FRONTEND_IMAGE |
-| Vue frontend | FRONTEND_IMAGE_VUE |
-| Express backend | BACKEND_IMAGE |
-| FastAPI backend | BACKEND_IMAGE_FASTAPI |
+| `ghcr.io/mal-func/task-manager-frontend` | FRONTEND_IMAGE |
+| `ghcr.io/mal-func/task-manager-backend` | BACKEND_IMAGE and BACKEND_IMAGE_FASTAPI |
 
-The image repository names are derived from the lowercased GitHub owner/repository name. The publish job tags each image with the commit SHA and main. Use the commit SHA for reproducible deployments. The deployment env example provides placeholder image names; replace them with the actual names printed by the CI publish job.
+Each image is tagged with the full commit SHA and `main`. Use the commit SHA for reproducible deployments. The example environment file contains the canonical image repository names; authenticate to GHCR on the deployment host before pulling private packages.
 
 ## Production configuration and deployment
 
@@ -137,7 +130,7 @@ On the server, copy **env/production.env.example** to **compose/.env.production*
 - FRONTEND_IMAGE_VUE and BACKEND_IMAGE_FASTAPI when those alternatives are selected
 - optional SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD for initial admin creation
 
-The production stack defaults to React + Express. Optional FRONTEND_STACK and BACKEND_STACK entries in .env.production set the default selection; otherwise deploy.sh defaults to React and Express.
+The PerOSna production stack defaults to React + FastAPI. Optional FRONTEND_STACK and BACKEND_STACK entries in .env.production set the selection; deploy.sh defaults to React and FastAPI when those entries are absent.
 
 Deploy a pinned frontend/backend image version pair from **deployment/**:
 
@@ -145,7 +138,7 @@ Deploy a pinned frontend/backend image version pair from **deployment/**:
 ./scripts/deploy.sh <frontend-version> <backend-version> [react|vue] [express|fastapi]
 ~~~
 
-The third and fourth arguments select the frontend and backend implementation. If omitted, the script uses configured defaults or React + Express. The Vue and FastAPI production overlays replace the relevant image and backend migration command.
+The third and fourth arguments select the frontend and backend implementation. If omitted, the script uses configured defaults or React + FastAPI. The Vue and FastAPI production overlays replace the relevant image and backend migration command.
 
 The deploy script pulls the images, runs the selected backend's migration/seed job, records the previous versions, switches the services and performs health checks. Migrations run before the new application version is switched on, so schema changes must remain compatible with the version that is still serving.
 
@@ -183,19 +176,11 @@ After a first HTTP deployment, point the domain to the server and ensure public 
 
 The script requests a Let's Encrypt certificate, renders the Apache TLS configuration and switches to the HTTPS Compose overlay. Certificate issuance requires a real public domain and reachable server. The HTTPS marker file is server state and should not be committed.
 
-**Current stack-selection limitation:** setup-https.sh currently invokes Compose with compose.production.yaml plus the HTTPS overlays, but does not add compose.production.vue.yaml or compose.production.fastapi.yaml. Until the script is updated to preserve those selected overlays, use this HTTPS bootstrap only with the default React + Express production stack. Do not assume that enabling HTTPS on a Vue or FastAPI deployment will preserve that selected stack.
+The HTTPS bootstrap reads the selected frontend/backend stack from `current-versions.env` and preserves the Vue and FastAPI overlays when obtaining and renewing certificates. Subsequent deploys and rollbacks retain the HTTPS overlay and the selected backend.
 
-## Automatic deployment (CD)
+## Automatic deployment
 
-**.github/workflows/deploy.yml** listens for a successful CI workflow on main and supports manual workflow dispatch. It is gated off until the repository variable DEPLOY_ENABLED is set to true. The job runs on a self-hosted GitHub Actions runner on the deployment server.
-
-Before enabling it:
-1. Configure the server and complete a successful manual deployment.
-2. Register and run a self-hosted Actions runner with Docker access.
-3. Create deployment/compose/.env.production on the runner's persistent checkout.
-4. Set DEPLOY_ENABLED=true in repository Actions variables.
-
-The workflow supports stack selection through DEPLOY_FRONTEND_STACK and DEPLOY_BACKEND_STACK repository variables, with React and Express as defaults. Manual dispatch also provides frontend/backend stack choices.
+Automatic deployment is not enabled in this repository. CI publishes immutable GHCR images after all checks pass; an operator deploys a pinned image pair with `scripts/deploy.sh`. This keeps production rollout explicit until a real server, self-hosted runner and deployment credentials have been configured.
 
 ## Legacy standalone exports
 

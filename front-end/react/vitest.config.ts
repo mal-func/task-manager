@@ -20,7 +20,7 @@ export default defineConfig({
     setupFiles: ["./vitest.setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
     env: {
-      VITE_APP_NAME: "CDIS",
+      VITE_APP_NAME: "PerOSna",
       VITE_APP_ENV: "development",
       VITE_API_BASE_URL: "http://localhost:4000/api/v1",
     },

@@ -16,10 +16,23 @@ services:
       ACCOUNT_LOCKOUT_DURATION_MINUTES: 15
       TRUST_PROXY_HOPS: 1
       ALLOW_SELF_REGISTRATION: ${ALLOW_SELF_REGISTRATION:-false}
+
+  reminder-worker:
+    image: ${BACKEND_IMAGE_FASTAPI:?BACKEND_IMAGE_FASTAPI is required}:${BACKEND_VERSION:?BACKEND_VERSION is required}
+    command: ["python", "-m", "app.workers.reminder_worker"]
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: mysql+asyncmy://cdis:${DB_PASSWORD}@mysql:3306/cdis
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
+    depends_on:
+      mysql:
+        condition: service_healthy
   migrate:
     image: ${BACKEND_IMAGE_FASTAPI:?BACKEND_IMAGE_FASTAPI is required}:${BACKEND_VERSION:?BACKEND_VERSION is required}
     environment:
       DATABASE_URL: mysql+asyncmy://cdis:${DB_PASSWORD}@mysql:3306/cdis
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
       BCRYPT_SALT_ROUNDS: 12
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}

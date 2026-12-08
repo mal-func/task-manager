@@ -1,63 +1,58 @@
 import { test, expect } from "@playwright/test";
-
 import { loginAs, registerTestUser, type TestUser } from "./helpers";
 
 let user: TestUser;
+test.beforeAll(async () => { user = await registerTestUser("nav"); });
+test.beforeEach(async ({ page }) => { await loginAs(page, user); });
 
-test.beforeAll(async () => {
-  user = await registerTestUser("nav");
-});
-
-test.beforeEach(async ({ page }) => {
-  await loginAs(page, user);
-});
-
-test.describe("Sidebar navigation", () => {
-  test("Graphs page loads via the sidebar link", async ({ page }) => {
-    await page.getByRole("link", { name: "Graphs" }).first().click();
-    await expect(page).toHaveURL(/\/graphs$/);
-    await expect(page.getByRole("heading", { name: "Graphs" })).toBeVisible();
+test.describe("PerOSna workspace", () => {
+  test("Home loads with the authenticated identity", async ({ page }) => {
+    await expect(page.getByRole("heading", { name: "What are you spending time on?" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Account menu" })).toContainText(user.name);
   });
 
-  test("Charts page loads via the sidebar link", async ({ page }) => {
-    await page.getByRole("link", { name: "Charts" }).first().click();
-    await expect(page).toHaveURL(/\/charts$/);
-    await expect(page.getByRole("heading", { name: "Charts" })).toBeVisible();
+  test("Explore and Inbox are reachable", async ({ page }) => {
+    const workspace = page.getByRole("navigation", { name: "PerOSna workspace" });
+    await workspace.getByRole("button", { name: "Explore" }).click();
+    await expect(workspace.getByRole("button", { name: "Explore" })).toHaveAttribute("aria-current", "page");
+    await workspace.getByRole("button", { name: "Inbox" }).click();
+    await expect(workspace.getByRole("button", { name: "Inbox" })).toHaveAttribute("aria-current", "page");
   });
 
-  test("Table page loads via the sidebar link", async ({ page }) => {
-    await page.getByRole("link", { name: "Table" }).first().click();
-    await expect(page).toHaveURL(/\/tables$/);
-    await expect(page.getByRole("heading", { name: "Table" })).toBeVisible();
+  test("global search opens from the workspace header", async ({ page }) => {
+    await page.getByRole("textbox", { name: "Search all PerOSna" }).fill("research");
+    await expect(page.getByRole("heading", { name: "Find anything" })).toBeVisible();
   });
-});
 
-test.describe("Account menu navigation", () => {
-  test("Settings page loads via the account menu and shows the real session's details", async ({ page }) => {
-    await page.getByRole("button", { name: "Account menu" }).click();
-    await page.getByText("Settings").click();
+  test("global Timeline route loads", async ({ page }) => {
+    await page.goto("/timeline");
+    await expect(page).toHaveURL((url) => url.pathname === "/timeline");
+    await expect(page.getByRole("heading", { name: "Timeline" })).toBeVisible();
+  });
 
-    await expect(page).toHaveURL(/\/settings$/);
-    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-    await expect(page.getByText(user.email)).toBeVisible();
+  test("Tracking workspace route loads", async ({ page }) => {
+    await page.goto("/tracking");
+    await expect(page).toHaveURL((url) => url.pathname === "/tracking");
+    await expect(page.getByRole("heading", { name: "Planning & tracking" })).toBeVisible();
   });
 });
 
-test.describe("Permission-gated routes", () => {
-  test("a plain (non-manager) user is redirected to /forbidden when visiting /users directly", async ({ page }) => {
-    await page.goto("/users");
-
-    await page.waitForURL("**/forbidden");
-    await expect(page.getByRole("heading", { name: "403 - Access Denied" })).toBeVisible();
-    // The permission gate also hides the link itself, not just the route.
-    await expect(page.getByRole("link", { name: "Users" })).not.toBeVisible();
-  });
+test("Account menu opens Settings and shows the authenticated user's details", async ({ page }) => {
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await expect(page.getByRole("menu")).toContainText(user.email);
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await expect(page).toHaveURL((url) => url.pathname === "/settings");
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await expect(page.getByText(user.email)).toBeVisible();
 });
 
-test.describe("Catch-all", () => {
-  test("an unknown path renders the 404 page", async ({ page }) => {
-    await page.goto("/this-route-does-not-exist");
+test("a standard user is denied the administrative Users route", async ({ page }) => {
+  await page.goto("/users");
+  await expect(page).toHaveURL((url) => url.pathname === "/forbidden");
+  await expect(page.getByRole("heading", { name: "403 - Access Denied" })).toBeVisible();
+});
 
-    await expect(page.getByRole("heading", { name: "404 - Page Not Found" })).toBeVisible();
-  });
+test("unknown paths render the 404 page", async ({ page }) => {
+  await page.goto("/this-route-does-not-exist");
+  await expect(page.getByRole("heading", { name: "404 - Page Not Found" })).toBeVisible();
 });

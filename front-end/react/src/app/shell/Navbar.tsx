@@ -19,6 +19,8 @@
  */
 
 import { Menu, MoonStar } from "lucide-react";
+import { useLocation } from "react-router-dom";
+import { ROUTES } from "@/routes/routeConfig";
 
 import { useTheme } from "./theme";
 import NavSearch from "./NavSearch";
@@ -31,6 +33,8 @@ interface NavbarProps {
 
 function Navbar({ onMenuClick }: NavbarProps) {
     const { theme, toggleTheme } = useTheme();
+    const location = useLocation();
+    const isPerOSnaWorkspace = location.pathname === ROUTES.DASHBOARD;
 
     return (
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-200 bg-white px-4 dark:border-white/10 dark:bg-slate-900 md:px-6">
@@ -44,7 +48,7 @@ function Navbar({ onMenuClick }: NavbarProps) {
             </button>
 
             <div className="ml-auto flex items-center gap-2">
-                <NavSearch />
+                {!isPerOSnaWorkspace && <NavSearch />}
                 <NotificationsMenu />
 
                 {/*

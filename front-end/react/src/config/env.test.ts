@@ -13,7 +13,7 @@ describe("env — happy path", () => {
   it("builds the env object from the configured baseline", async () => {
     const { env } = await importFresh();
 
-    expect(env.appName).toBe("CDIS");
+    expect(env.appName).toBe("PerOSna");
     expect(env.appEnv).toBe("development");
     expect(env.apiBaseUrl).toBe("http://localhost:4000/api/v1");
   });

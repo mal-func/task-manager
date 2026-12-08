@@ -28,7 +28,9 @@ describe("Sidebar", () => {
   it("renders every configured navigation item in the always-mounted desktop panel", () => {
     renderSidebar();
 
-    expect(screen.getByRole("link", { name: "Memory" })).toHaveAttribute("href", "/dashboard");
+    expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/dashboard");
+    expect(screen.getByRole("link", { name: "Timeline" })).toHaveAttribute("href", "/timeline");
+    expect(screen.getByRole("link", { name: "Tracking" })).toHaveAttribute("href", "/tracking");
   });
 
   it("also renders a second copy of every item in the mobile drawer once it's open", async () => {
@@ -44,25 +46,25 @@ describe("Sidebar", () => {
     expect(document.querySelectorAll('a[href="/dashboard"]')).toHaveLength(2);
   });
 
-  it("shows the CDIS brand name when expanded", () => {
+  it("shows the PerOSna brand name when expanded", () => {
     renderSidebar({ collapsed: false });
 
-    expect(screen.getAllByText("CDIS").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("PerOSna").length).toBeGreaterThan(0);
   });
 
   it("hides the brand name text (icon-only) on the desktop panel when collapsed", () => {
     renderSidebar({ collapsed: true });
 
     // The mobile drawer isn't mounted at all by default (mobileOpen:
-    // false), so with the desktop copy hiding its text, no "CDIS"
+    // false), so with the desktop copy hiding its text, no "PerOSna"
     // label should be present anywhere in the document.
-    expect(screen.queryByText("CDIS")).not.toBeInTheDocument();
+    expect(screen.queryByText("PerOSna")).not.toBeInTheDocument();
   });
 
   it("the mobile drawer copy stays un-collapsed (full label shown) even when the desktop panel is collapsed", async () => {
     renderSidebar({ collapsed: true, mobileOpen: true });
 
-    expect(await screen.findByText("CDIS")).toBeInTheDocument();
+    expect(await screen.findByText("PerOSna")).toBeInTheDocument();
   });
 
   it("calls onCollapsedChange with the toggled value when the collapse button is clicked", async () => {

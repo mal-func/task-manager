@@ -9,10 +9,30 @@ import type { AuthContextValue } from "@/auth/context/AuthContext";
 import type { User } from "@/auth/types";
 import { ThemeProvider } from "@/app/shell/theme";
 
-vi.mock("@/features/dashboard/api/memoryApi", () => ({
-  memoryApi: {
+vi.mock("@/features/hierarchy/hierarchyApi", () => ({
+  hierarchyApi: {
     getGraph: vi.fn().mockResolvedValue({ nodes: [], relationships: [], sessions: [] }),
   },
+}));
+
+vi.mock("@/features/tracking/PlanningTrackingWorkspace", () => ({
+  default: () => <p>Tracking Workspace</p>,
+}));
+
+vi.mock("@/features/timeline/api/timelineApi", () => ({
+  timelineApi: {
+    actual: vi.fn().mockResolvedValue({
+      from: "2026-12-07", to: "2026-12-14", serverNow: "2026-12-08T10:00:00Z",
+      intervals: [], pausedIntervals: [], unassignedIntervals: [], events: [],
+    }),
+    planned: vi.fn().mockResolvedValue({
+      from: "2026-12-07", to: "2026-12-14", items: [], unscheduled: [],
+    }),
+  },
+}));
+
+vi.mock("@/features/timeline/TimelineView", () => ({
+  TimelineView: () => <p>Global Timeline</p>,
 }));
 
 vi.mock("@/features/dashboard/api/geoDataApi", () => ({
@@ -48,11 +68,7 @@ function renderAt(path: string, user: User | null) {
     { initialEntries: [path] },
   );
 
-  return render(
-    <Wrapper>
-      <RouterProvider router={router} />
-    </Wrapper>,
-  );
+  return render(<Wrapper><RouterProvider router={router} /></Wrapper>);
 }
 
 const plainUser: User = { id: "u1", name: "Test", email: "t@example.com", roles: ["user"], permissions: [] };
@@ -64,9 +80,19 @@ describe("protectedRoutes", () => {
     expect(await screen.findByText("Login Page")).toBeInTheDocument();
   });
 
-  it("lets any authenticated user reach the memory workspace without a permission requirement", async () => {
+  it("lets any authenticated user reach the PerOSna Home workspace without an extra permission requirement", async () => {
     renderAt("/dashboard", plainUser);
     expect(await screen.findByRole("heading", { name: "What are you spending time on?" })).toBeInTheDocument();
+  });
+
+  it("registers the tracking workspace as an authenticated route", async () => {
+    renderAt("/tracking", plainUser);
+    expect(await screen.findByText("Tracking Workspace")).toBeInTheDocument();
+  });
+
+  it("registers the global timeline as an authenticated route", async () => {
+    renderAt("/timeline", plainUser);
+    expect(await screen.findByText("Global Timeline")).toBeInTheDocument();
   });
 
   it("blocks a permission-gated module (users) for an authenticated user who lacks the permission", async () => {

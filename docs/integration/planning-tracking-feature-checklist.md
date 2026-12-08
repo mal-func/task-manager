@@ -1,0 +1,180 @@
+# Planning and tracking UI feature checklist
+
+**Live verification status:** Not approved. See [the 2026-12-08 backend contract audit and browser verification record](./planning-tracking-live-verification.md) for source-level API confirmation and the seven scenarios still requiring an integrated staging deployment.
+
+Branch: `feature/perosna-planning-tracking-ui`
+Pull request: [#11](https://github.com/mal-func/task-manager/pull/11)
+Scope: planning/tracking feature components only. No merge or route integration is included.
+
+Legend:
+- **UI implemented** means the feature component and its live API adapter are present on this branch.
+- **Backend contract required** means the backend must return/accept the contract below before the UI can be considered live.
+- **Browser verification pending** means component/unit tests do not prove browser lifecycle or end-to-end persistence.
+
+## Feature checklist
+
+| Requirement | Status | Evidence / remaining dependency |
+|---|---|---|
+| Multiple simultaneous Focus sessions | UI implemented | Focus rows are independent; no exactly-one-active-context assumption |
+| Concurrent Background sessions alongside Focus | UI implemented | Background is a separate mode and is never attached to a Focus group |
+| Pause, resume, complete | UI implemented | Explicit transition actions; refresh state after acknowledgements |
+| Focus group create, close, add/remove members | UI implemented; backend response dependency | Current group must include `sessionIds`; only Focus sessions can be members |
+| Reload timer recovery | Backend contract required | `GET /tracking/state` must include server-generated `serverNow`, persisted `currentStateSince`, and segment history |
+| Tab suspension and reconnection | UI recovery hooks implemented; browser verification pending | Refetch on focus/reconnect plus 30-second reconciliation; must re-anchor from a fresh serverNow |
+| Historical correction | UI implemented; backend contract required | Corrected `segments[]` plus required audit `reason`; test historical completed and paused sessions |
+| Focus / Background / gross / unique metrics | UI implemented; backend contract required | `GET /tracking/metrics`; do not derive gross/unique by summing concurrent sessions |
+| Schedule creation and editing | UI implemented | Schedule form supports create/update/remove, timed blocks and date-only periods |
+| Supported hierarchy node selection | Host-provided input | `nodeOptions` must contain selectable supported node IDs/titles; not a mock in this feature |
+| Recurrence configuration and rule pause/resume/edit | UI implemented | Recurrence rule API |
+| Individual occurrence status controls | UI implemented | Valid update statuses: `in_progress`, `completed`, `skipped`, `dismissed` |
+| Missed occurrence handling and rescheduling | UI implemented; backend contract required | Reschedule through date/time fields; do not send a `rescheduled` status |
+| Reminder create, snooze, dismiss, reschedule | UI implemented | Snooze uses `durationSeconds`; reschedule patches existing reminder |
+| Notification read/unread states | UI implemented | Separate notifications query and mark-read endpoint |
+| Planned vs actual timeline | UI implemented | Separate endpoints, read models, and presentation toggle; no merging of planned items into actual intervals |
+| Paused and unclassified time in actual timeline | UI implemented; backend contract required | Preserve `pausedIntervals` and `unassignedIntervals` |
+| Loading and service error states | UI implemented | Initial loading, unavailable tracking state, stale-data warning and mutation error feedback |
+| Offline and reconnection states | UI implemented; browser verification pending | Offline banner; React Query refetch on reconnect |
+| Completed session history | UI implemented; backend contract required | Separate `GET /tracking/sessions?status=completed` query; segments required for accurate duration |
+
+## Exact backend contracts expected
+
+All response shapes below are the payload inside the shared success envelope. The shared `apiClient` unwraps `response.data.data`.
+
+### Tracking state and history
+
+**GET `/tracking/state`**
+
+```json
+{
+  "serverNow": "2026-12-07T12:00:00.000Z",
+  "currentFocusGroup": {
+    "id": "group-id",
+    "title": "Research",
+    "status": "open",
+    "startedAt": "2026-12-07T10:00:00.000Z",
+    "endedAt": null,
+    "sessionIds": ["session-id"]
+  },
+  "sessions": [
+    {
+      "id": "session-id",
+      "nodeId": "node-id",
+      "title": "Read",
+      "status": "focus",
+      "startedAt": "2026-12-07T10:00:00.000Z",
+      "endedAt": null,
+      "currentStateSince": "2026-12-07T11:00:00.000Z",
+      "focusGroupId": "group-id",
+      "persistentBackground": false,
+      "inactivityReviewRecommended": false,
+      "currentStateElapsedSeconds": 3600,
+      "segments": []
+    }
+  ],
+  "revision": 12,
+  "trackingStartedAt": "2026-12-07T10:00:00.000Z"
+}
+```
+
+Requirements:
+- `serverNow` is generated by the server for the same snapshot as session state.
+- `currentFocusGroup.sessionIds` is required by membership controls.
+- Session `segments` are required to render accumulated durations after pause and for historical correction.
+- Include all current Focus, Background and Paused sessions; do not enforce a single active session.
+- Completed sessions are queried separately and are not part of the current state response.
+- `inactivityReviewRecommended` is the source of truth; frontend does not compute its own threshold.
+
+**GET `/tracking/sessions?from=&to=&nodeId=&status=`** returns `{ "sessions": Session[] }`. Completed/paused historical rows must include their recorded segments and terminal timestamps.
+
+**GET `/tracking/metrics?from=&to=`** returns:
+```json
+{
+  "focusSeconds": 1200,
+  "backgroundSeconds": 900,
+  "grossTrackedSeconds": 1800,
+  "uniqueElapsedSeconds": 1500,
+  "unassignedSeconds": 300,
+  "unassignedIntervals": [{"start":"2026-12-07T10:00:00Z","end":"2026-12-07T10:05:00Z"}]
+}
+```
+These values are server-calculated. Focus and Background totals may overlap across concurrent sessions; gross and unique elapsed are separate measures.
+
+### Tracking mutations
+
+All mutation idempotency keys are sent in the `Idempotency-Key` header.
+
+| Method and path | Request body | Response payload |
+|---|---|---|
+| POST `/tracking/sessions/start` | `{node_id, title, mode, focus_group_id, persistent_background}` | `{sessionId}` |
+| POST `/tracking/sessions/{id}/pause` | `{}` | `{sessionId, transition:"pause"}` |
+| POST `/tracking/sessions/{id}/resume` | `{mode:"focus"|"background"}` | `{sessionId, transition:"resume"}` |
+| POST `/tracking/sessions/{id}/set-mode` | `{mode:"focus"|"background"}` | `{sessionId, transition:"set-mode"}` |
+| POST `/tracking/sessions/{id}/complete` | `{}` | `{sessionId, transition:"complete"}` |
+| POST `/tracking/sessions/{id}/correct` | `{segments:[{mode,started_at,ended_at}], reason}` | `{sessionId, corrected:true}` |
+| POST `/tracking/sessions/{id}/review` | `{}` | `{sessionId, reviewed:true}` |
+| POST `/tracking/focus-groups` | `{title}` | `{focusGroupId}` |
+| POST `/tracking/focus-groups/{id}/members` | `{session_ids:[string]}` | `{focusGroupId, sessionIds}` |
+| DELETE `/tracking/focus-groups/{id}/members/{sessionId}` | none | `{focusGroupId, sessionId, removed:true}` |
+| POST `/tracking/focus-groups/{id}/close` | `{}` | `{focusGroupId, closed:true}` |
+
+Background sessions must not receive a Focus group ID. Paused sessions cannot be added to a Focus group. A transition response is an acknowledgement; the UI invalidates and refetches authoritative state.
+
+### Planning and recurrence
+
+- `GET /planning/schedules?from=&to=&nodeId=` → `{schedules: Schedule[]}`
+- `POST /planning/schedules` → `{schedule}`
+- `PATCH /planning/schedules/{id}` → `{schedule}`
+- `DELETE /planning/schedules/{id}` → `{deleted:true,id}`
+- `GET /recurrence/rules?nodeId=` → `{rules: Rule[]}`
+- `POST /recurrence/rules` → `{rule}`
+- `PATCH /recurrence/rules/{id}` → `{rule}`
+- `POST /recurrence/rules/{id}/pause|resume` → `{rule}`
+- `GET /recurrence/occurrences?from=&to=&nodeId=&status=` → `{occurrences: Occurrence[]}`
+- `PATCH /recurrence/occurrences/{id}` → `{occurrence}`
+
+Schedule fields include `id,nodeId,scheduleKind,plannedStartAt,plannedEndAt,plannedStartDate,plannedEndDate,deadlineAt,targetDurationSeconds,timezone,status,createdAt,updatedAt`. Schedule kinds used for node schedules are `period`, `time_block`, and `deadline`.
+
+Occurrence PATCH accepts `status` values `in_progress`, `completed`, `skipped`, or `dismissed`, plus supported rescheduling fields such as `scheduledStartAt` and `scheduledDate`. Do not use `rescheduled` as a status.
+
+### Reminders and notifications
+
+- `GET /reminders?status=` → `{reminders: Reminder[]}`
+- `POST /reminders` → `{reminder}`
+- `PATCH /reminders/{id}` → `{reminder}`
+- `POST /reminders/{id}/snooze` with `{durationSeconds}` → `{reminder}`
+- `POST /reminders/{id}/dismiss` → `{reminder}`
+- `GET /reminders/notifications?unreadOnly=&limit=` → `{notifications: Notification[]}`
+- `POST /reminders/notifications/{id}/read` → `{notification}`
+
+Reminder creation requires exactly one of `occurrenceId` or `scheduleId), and exactly one of `fireAt` or `offsetSeconds`. Rescheduling patches the existing reminder's `fireAt`. Reminder display labels are normalized from `notification.data.nodeTitle`, `notification.data.parentTitle`, and `notification.data.durationSeconds`.
+
+### Timeline
+
+**GET `/timeline/actual?from={ISO-instant}&to={ISO-instant}`** returns `{from,to,asOf,intervals,pausedIntervals,unassignedIntervals,events}`. Actual intervals use `start,end,title,mode`; the frontend adapter maps these to the presentation model. Paused and unassigned intervals must remain present.
+
+**GET `/timeline/planned?from={ISO-instant}&to={ISO-instant}&scopeNodeId=&includeUnscheduled=`** returns `{from,to,schedules,occurrences,unscheduledNodes}`. The frontend flattens schedules and occurrences into a planned-only view model. This data is never appended to the actual intervals list.
+
+Both date boundaries are sent as ISO instants with explicit UTC offsets.
+
+## Remaining mocks and fixtures
+
+Only these explicit fixtures are shipped by this feature:
+- `front-end/react/src/features/tracking/testing/mockData.ts`: mock tracking state, schedules, recurrence rules, reminders, actual timeline and planned timeline.
+- `front-end/react/src/features/tracking/testing/index.ts`: test/development re-exports of those fixtures.
+
+The production workspace does not import this fixture adapter. Production components call the live `trackingApi`, `planningApi`, `recurrenceApi`, `remindersApi`, and `timelineApi` wrappers. No fake production persistence, localStorage timer, or client-generated historical data is used. The test fixtures are intentionally retained and must not be presented as live backend data. Unit tests also use Vitest mocks and callback spies; those are test doubles only and are not production adapters.
+
+## Timer recovery acceptance tests still required in a browser
+
+1. Start two Focus sessions and one Background session; reload; assert all three IDs and statuses return and each timer advances from server timestamps.
+2. Pause one session; wait; assert its accumulated duration is stable while other sessions continue.
+3. Complete a session; assert it leaves current state and appears in completed history with its final segment duration.
+4. Hide the tab and suspend the browser/device; restore; assert a fresh `serverNow` is fetched and displayed time is re-anchored.
+5. Go offline; assert the offline state is visible and no mutation is falsely shown as successful. Reconnect; assert state, metrics and timelines refetch.
+6. Apply a historical correction; assert actual timeline and duration metrics reflect corrected segments and the audit reason is retained server-side.
+7. Verify Focus and Background totals separately, and gross/unique elapsed against overlapping sessions.
+8. Verify planned schedules/occurrences remain absent from actual timeline data.
+
+## Integration boundary
+
+This branch remains unmerged and does not register application routes. Agent 0 retains route composition, protected route and navigation ownership. No Home, hierarchy, Explore, search, protected route, route config, or shared navigation files are part of this feature scope.

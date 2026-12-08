@@ -2,12 +2,13 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.dependencies import get_current_user, require_csrf
+from app.domains.tracking.models import TrackingSessionState
 from app.models import MemoryNode, MemoryRelationship, MemorySession, User
 from app.responses import success
 from app.schemas import (
@@ -63,6 +64,13 @@ def hierarchy_link_error(child_id: str, parent_id: str, parents: dict[str, str])
     return None
 
 
+def legacy_session_filter():
+    """Keep tracking-owned sessions out of legacy MemorySession read APIs."""
+    return ~exists(select(TrackingSessionState.session_id).where(
+        TrackingSessionState.session_id == MemorySession.id
+    ))
+
+
 def session_data(session: MemorySession) -> dict:
     return {
         "id": session.id, "nodeId": session.node_id, "title": session.title,
@@ -88,8 +96,9 @@ async def get_graph(
         .order_by(MemoryRelationship.created_at.desc())
     )
     sessions = await db.scalars(
-        select(MemorySession).where(MemorySession.owner_id == user.id)
-        .order_by(MemorySession.started_at.desc()).limit(1000)
+        select(MemorySession).where(
+            MemorySession.owner_id == user.id, legacy_session_filter()
+        ).order_by(MemorySession.started_at.desc()).limit(1000)
     )
     return success({
         "nodes": [node_data(n) for n in nodes],
@@ -147,12 +156,25 @@ async def delete_node(
     node = await db.scalar(select(MemoryNode).where(MemoryNode.id == node_id, MemoryNode.owner_id == user.id))
     if node is None:
         raise HTTPException(404, detail=("NOT_FOUND", "Memory item not found."))
+    tracking_reference = await db.scalar(
+        select(TrackingSessionState.session_id)
+        .join(MemorySession, MemorySession.id == TrackingSessionState.session_id)
+        .where(MemorySession.owner_id == user.id, MemorySession.node_id == node_id)
+        .limit(1)
+    )
+    if tracking_reference is not None:
+        raise HTTPException(
+            409,
+            detail=("TRACKING_SESSION_EXISTS",
+                    "Move or complete tracking sessions before deleting this item."),
+        )
     await db.execute(delete(MemoryRelationship).where(
         MemoryRelationship.owner_id == user.id,
         (MemoryRelationship.source_node_id == node_id) | (MemoryRelationship.target_node_id == node_id),
     ))
     await db.execute(update(MemorySession).where(
-        MemorySession.owner_id == user.id, MemorySession.node_id == node_id
+        MemorySession.owner_id == user.id, MemorySession.node_id == node_id,
+        legacy_session_filter()
     ).values(node_id=None))
     await db.delete(node)
     await db.commit()
@@ -227,11 +249,11 @@ async def get_sessions(
     page_limit = min(max(limit, 1), 100)
     page_offset = max(offset, 0)
     total = await db.scalar(select(func.count()).select_from(MemorySession).where(
-        MemorySession.owner_id == user.id
+        MemorySession.owner_id == user.id, legacy_session_filter()
     ))
     sessions = await db.scalars(
         select(MemorySession)
-        .where(MemorySession.owner_id == user.id)
+        .where(MemorySession.owner_id == user.id, legacy_session_filter())
         .order_by(MemorySession.started_at.desc())
         .limit(page_limit)
         .offset(page_offset)
@@ -255,11 +277,13 @@ async def get_node_sessions(
     if node is None:
         raise HTTPException(404, detail=("NOT_FOUND", "Memory item not found."))
     total = await db.scalar(select(func.count()).select_from(MemorySession).where(
-        MemorySession.owner_id == user.id, MemorySession.node_id == node_id
+        MemorySession.owner_id == user.id, MemorySession.node_id == node_id,
+        legacy_session_filter()
     ))
     sessions = await db.scalars(
         select(MemorySession)
-        .where(MemorySession.owner_id == user.id, MemorySession.node_id == node_id)
+        .where(MemorySession.owner_id == user.id, MemorySession.node_id == node_id,
+            legacy_session_filter())
         .order_by(MemorySession.started_at.desc())
         .limit(min(max(limit, 1), 100))
         .offset(max(offset, 0))
@@ -307,6 +331,11 @@ async def update_session(
         MemorySession.id == session_id, MemorySession.owner_id == user.id
     ))
     if session is None:
+        raise HTTPException(404, detail=("NOT_FOUND", "Session not found."))
+    tracking_owned = await db.scalar(select(TrackingSessionState.session_id).where(
+        TrackingSessionState.session_id == session_id
+    ))
+    if tracking_owned is not None:
         raise HTTPException(404, detail=("NOT_FOUND", "Session not found."))
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(session, field, value)

@@ -1,5 +1,7 @@
 import type { LucideIcon } from "lucide-react";
-import { dashboardModule } from "@/features/dashboard";
+import { homeModule } from "@/features/home";
+import { trackingModule } from "@/features/tracking/tracking.module";
+import { timelineModule } from "@/features/timeline/timeline.module";
 
 export interface NavigationItem {
   label: string;
@@ -9,12 +11,24 @@ export interface NavigationItem {
   children?: NavigationItem[];
 }
 
-// The dashboard feature is the PerOSna workspace entry point.
+// The Home feature is the single PerOSna workspace entry point.
 export const navigationConfig: NavigationItem[] = [
   {
-    label: dashboardModule.label,
-    path: dashboardModule.path,
-    icon: dashboardModule.icon,
-    permission: dashboardModule.permission,
+    label: homeModule.label,
+    path: homeModule.path,
+    icon: homeModule.icon,
+    permission: homeModule.permission,
+  },
+  {
+    label: timelineModule.label,
+    path: timelineModule.path,
+    icon: timelineModule.icon,
+    permission: timelineModule.permission,
+  },
+  {
+    label: trackingModule.label,
+    path: trackingModule.path,
+    icon: trackingModule.icon,
+    permission: trackingModule.permission,
   },
 ];
