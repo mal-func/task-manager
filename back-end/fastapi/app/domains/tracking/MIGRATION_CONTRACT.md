@@ -27,12 +27,12 @@ table rather than adding current-state columns to `memory_sessions`.
 
 | Table | Columns / constraints |
 |---|---|
-| `tracking_session_state` | `sessionId` PK/FK → `memory_sessions.id` (CASCADE); `ownerId` FK → `users.id` (CASCADE); `status` varchar(20) NOT NULL; `currentStateSince` nullable datetime; `focusGroupId` nullable FK → `tracking_focus_groups.id` (SET NULL); `persistentBackground` bool NOT NULL default false; `inactivityReviewedAt` nullable datetime; `revision` integer NOT NULL default 0; index (`ownerId`, `status`). |
-| `tracking_session_segments` | `id` PK; `ownerId` FK → users; `sessionId` FK → memory_sessions; `mode` varchar(20); `startedAt` datetime NOT NULL; `endedAt` nullable datetime; `createdAt` datetime; indexes (`ownerId`, `startedAt`, `endedAt`) and (`sessionId`, `startedAt`). At most one open segment per session; service enforces this under the user lock. |
-| `tracking_focus_groups` | `id` PK; `ownerId` FK → users; nullable `title` varchar(160); `startedAt` NOT NULL; nullable `endedAt`; `createdAt`; index (`ownerId`, `endedAt`). |
-| `tracking_focus_group_memberships` | `id` PK; `ownerId` FK → users; `focusGroupId` FK → tracking_focus_groups; `sessionId` FK → memory_sessions; `joinedAt` NOT NULL; nullable `leftAt`; indexes (`focusGroupId`, `leftAt`) and (`sessionId`, `leftAt`). |
+| `tracking_session_state` | `sessionId` PK/FK → `memory_sessions.id` (CASCADE); `ownerId` FK → `users.id` (CASCADE); `status` varchar(20) NOT NULL; `currentStateSince` nullable datetime; `focusGroupId` nullable FK → `tracking_focus_groups.id` (SET NULL); `persistentBackground` bool NOT NULL default false; `inactivityReviewedAt` nullable datetime; `revision` integer NOT NULL default 0; indexes: `ownerId` and (`ownerId`, `status`). |
+| `tracking_session_segments` | `id` PK; `ownerId` FK → users; `sessionId` FK → memory_sessions; `mode` varchar(20); `startedAt` datetime NOT NULL; `endedAt` nullable datetime; `createdAt` datetime; indexes: `ownerId`, `sessionId`, (`ownerId`, `startedAt`, `endedAt`), and (`sessionId`, `startedAt`). At most one open segment per session; service enforces this under the user lock. |
+| `tracking_focus_groups` | `id` PK; `ownerId` FK → users; nullable `title` varchar(160); `startedAt` NOT NULL; nullable `endedAt`; `createdAt`; indexes: `ownerId` and (`ownerId`, `endedAt`). |
+| `tracking_focus_group_memberships` | `id` PK; `ownerId` FK → users; `focusGroupId` FK → tracking_focus_groups; `sessionId` FK → memory_sessions; `joinedAt` NOT NULL; nullable `leftAt`; indexes: `ownerId`, `focusGroupId`, `sessionId`, (`focusGroupId`, `leftAt`), and (`sessionId`, `leftAt`). |
 | `user_tracking_state` | `userId` PK/FK → users; nullable `trackingStartedAt`; nullable `currentFocusGroupId` FK → tracking_focus_groups (SET NULL); `revision` integer NOT NULL default 0; `updatedAt` datetime. This is the per-user InnoDB serialization row. |
-| `tracking_session_corrections` | `id` PK; `ownerId` FK → users; `sessionId` FK → memory_sessions; `reason` text NOT NULL; `segments` JSON NOT NULL; `correctedAt` datetime NOT NULL; index (`sessionId`, `correctedAt`). |
+| `tracking_session_corrections` | `id` PK; `ownerId` FK → users; `sessionId` FK → memory_sessions; `reason` text NOT NULL; `segments` JSON NOT NULL; `correctedAt` datetime NOT NULL; indexes: `ownerId`, `sessionId`, and (`sessionId`, `correctedAt`). |
 
 Use the repository's UUID-string convention, UTC datetimes, and MySQL-compatible
 index/foreign-key syntax. Preserve the ORM's exact physical column names and
