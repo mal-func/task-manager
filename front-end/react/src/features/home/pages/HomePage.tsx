@@ -60,10 +60,6 @@ export interface HomePageProps {
   onCreate: (type: "life_area" | "subject" | "activity" | "action", parent?: HierarchyNode) => void;
 }
 
-function ongoingDurationLabel(session: EngagementRecord): string {
-  return `${durationLabel(elapsedSeconds(session, Date.now()))} tracked`;
-}
-
 export default function HomePage({ graph, onExplore, onCreate }: HomePageProps) {
   const areas = lifeAreas(graph);
   const recentlyEngaged = latestEngagements(graph).filter((node) => node.type === "activity" || node.type === "subject" || node.type === "pursuit").slice(0, 4);
