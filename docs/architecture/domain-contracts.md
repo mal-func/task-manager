@@ -98,20 +98,18 @@ A schedule belongs to a schedulable node and is independent of tracking sessions
 Conceptual fields:
 
     id: UUID
-    nodeId: UUID
+    nodeId: UUID | null
     plannedStartAt: UTC datetime | null
     plannedEndAt: UTC datetime | null
     deadlineAt: UTC datetime | null
     targetDurationSeconds: integer | null
     timezone: IANA timezone
-    scheduleKind: period | time_block | deadline
+    scheduleKind: period | time_block | deadline | availability
     createdAt: UTC datetime
     idempotencyKey: string | null
     requestHash: SHA-256 hex | null
 
-Schedule identity and owner are required. For the v1 baseline schedule kinds (`period`, `time_block`, `deadline`), nodeId is required. Date-only schedules must be representable without inventing a time. Do not force schedules onto every task.
-
-**Proposed product extension — not in the v1 acceptance baseline:** the implementation has an additive `availability` schedule kind with `nodeId=null`, a complete bounded date-only or offset-aware window, and no deadline or target duration. It represents user-level availability, not a commitment, and does not affect tracking. Product approval is required before this becomes an accepted v1 requirement.
+Schedule identity and owner are required. For `period`, `time_block`, and `deadline`, nodeId is required. `availability` is a user-level schedule with `nodeId=null`, a complete bounded date-only or offset-aware window, and no deadline or target duration. It represents available time, not a commitment, and does not affect tracking. Date-only schedules must be representable without inventing a time. Do not force schedules onto every task.
 
 Core endpoints:
 - GET /planning/schedules?from=&to=&nodeId=
@@ -122,7 +120,7 @@ Core endpoints:
 
 A node can have a broad planned period while child tasks remain unscheduled. A deadline is not equivalent to a planned end.
 
-scopeNodeId on calendar/planned-timeline reads means the selected node plus all transitive primary descendants. Primary hierarchy edges are part of (child source -> parent target) and contains (parent source -> child target); cross-links are excluded. The one-primary-parent invariant applies. If the availability extension is approved, user-level availability must be included in scoped calendar and planned-timeline results. Current PR #8 planning calendar includes it, while PR #9 planned timeline currently excludes null-node rows; align those implementations before enabling the extension.
+scopeNodeId on calendar/planned-timeline reads means the selected node plus all transitive primary descendants. Primary hierarchy edges are part of (child source -> parent target) and contains (parent source -> child target); cross-links are excluded. The one-primary-parent invariant applies. User-level availability is independent of hierarchy and must appear in both scoped and unscoped calendar/planned-timeline results; it is never treated as a child of the selected node.
 
 POST /planning/schedules and POST /recurrence/rules require Idempotency-Key (8–128 characters). Persist the key and SHA-256 hash of the normalized request on the created row, with a unique (ownerId, idempotencyKey) constraint. Same key + same payload replays the original resource; same key + different payload returns 409. Keys are scoped independently per endpoint/table. Legacy rows may retain null keys.
 
@@ -188,7 +186,8 @@ Conceptual fields:
 
 Minimum event families:
 - Node lifecycle: created, updated, completed, archived, restored.
-- Planning: scheduled, rescheduled, deadline_changed, recurrence_created, occurrence_generated, occurrence_skipped.
+- Planning: scheduled, rescheduled, schedule_updated, schedule_cancelled, deadline_changed, availability_created, availability_updated, availability_cancelled.
+- Recurrence: recurrence_created, recurrence_modified, occurrence_generated, occurrence_started, occurrence_completed, occurrence_skipped, occurrence_dismissed, occurrence_overdue, occurrence_rescheduled.
 - Tracking: session_started, session_paused, session_resumed, session_mode_changed, session_completed, session_corrected, focus_group_created, focus_group_closed.
 - Context: context_recorded, next_step_updated, resource_linked.
 - Navigation: item_opened only when deliberately instrumented; never interpret as tracking.
@@ -266,3 +265,12 @@ Hierarchy rollups aggregate descendants but must not silently equate summed conc
 Existing /memory/* routes and response shapes may be retained temporarily as adapters. The new domains should be implemented under their own route prefixes. Do not break the existing frontend until the new UI is ready.
 
 The legacy TimerState { active, paused[] } contract is insufficient for concurrency and must be replaced by a collection-based state response.
+
+
+## 8. Integration release-candidate notes
+
+The coordinated implementation is assembled on `integration/perosna-release-candidate`. Alembic revision `0004_perosna_domains` creates the tracking, planning, recurrence, event and reminder tables without replacing legacy memory data. FastAPI registers all domain routers under `/api/v1`; browser CORS explicitly allows `Idempotency-Key`.
+
+Planning and recurrence state changes call the canonical `record_event` recorder before committing their owning transaction. Occurrence generation and overdue transitions are recorded in the same transaction as the occurrence changes. The event recorder uses a locking/current read after unique-key races so MySQL REPEATABLE READ can recover the committed event.
+
+Availability is included in the planning calendar and planned timeline, including when a node scope is selected. It remains a user-level schedule and is excluded from reminder targets.
