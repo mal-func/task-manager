@@ -57,7 +57,7 @@ function relativeTime(timestamp: number): string {
 export interface HomePageProps {
   graph: HierarchyGraph;
   onExplore: (node?: HierarchyNode) => void;
-  onCreate: (type: "life_area" | "subject" | "activity" | "action", parent?: HierarchyNode) => void;
+  onCreate: (type: "life_area" | "subject" | "pursuit" | "activity" | "action", parent?: HierarchyNode) => void;
 }
 
 export default function HomePage({ graph, onExplore, onCreate }: HomePageProps) {
