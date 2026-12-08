@@ -10,6 +10,19 @@ async def get_by_idempotency_key(db: AsyncSession, owner_id: str, key: str):
         DomainEvent.owner_id == owner_id, DomainEvent.idempotency_key == key
     ))
 
+async def get_by_idempotency_key_current(db: AsyncSession, owner_id: str, key: str):
+    """Read the latest committed key owner after a uniqueness race.
+
+    MySQL REPEATABLE READ can leave a plain SELECT on the request's earlier
+    snapshot after a competing insert commits. A locking read is a current read.
+    """
+    return await db.scalar(
+        select(DomainEvent)
+        .where(DomainEvent.owner_id == owner_id, DomainEvent.idempotency_key == key)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
 
 async def append(db: AsyncSession, event: DomainEvent) -> DomainEvent:
     db.add(event)
