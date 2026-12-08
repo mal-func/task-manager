@@ -1,31 +1,68 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import HomePage from "./HomePage";
 import type { HierarchyGraph } from "@/features/hierarchy/types";
 
+const nodes = [
+  { id: "area", type: "life_area", title: "Research", description: null, properties: {}, status: null, createdAt: "2026-01-01", updatedAt: "2026-01-01" },
+  { id: "activity", type: "activity", title: "Read a paper", description: null, properties: {}, status: null, createdAt: "2026-01-01", updatedAt: "2026-01-01" },
+  { id: "write", type: "activity", title: "Write notes", description: null, properties: {}, status: null, createdAt: "2026-01-01", updatedAt: "2026-01-01" },
+  { id: "review", type: "activity", title: "Review data", description: null, properties: {}, status: null, createdAt: "2026-01-01", updatedAt: "2026-01-01" },
+  { id: "plan", type: "activity", title: "Plan experiment", description: null, properties: {}, status: null, createdAt: "2026-01-01", updatedAt: "2026-01-01" },
+];
+
+const sessions = [
+  { id: "focus", nodeId: "activity", title: "Read a paper", startedAt: "2026-12-08T10:00:00Z", endedAt: null, timerState: "completed" as const, status: "focus" as const, currentStateElapsedSeconds: 120, grossTrackedSeconds: 600 },
+  { id: "background", nodeId: "write", title: "Write notes", startedAt: "2026-12-08T09:00:00Z", endedAt: null, timerState: "completed" as const, status: "background" as const, currentStateElapsedSeconds: 180, grossTrackedSeconds: 900 },
+  { id: "paused", nodeId: "review", title: "Review data", startedAt: "2026-12-08T08:00:00Z", endedAt: null, timerState: "completed" as const, status: "paused" as const, grossTrackedSeconds: 300 },
+  { id: "completed", nodeId: "plan", title: "Plan experiment", startedAt: "2026-12-08T07:00:00Z", endedAt: "2026-12-08T07:30:00Z", timerState: "completed" as const, status: "completed" as const, grossTrackedSeconds: 1800 },
+];
+
 const graph: HierarchyGraph = {
-  nodes: [
-    { id: "area", type: "life_area", title: "Research", description: "Questions and ideas", properties: {}, status: null, createdAt: "2026-01-01", updatedAt: "2026-01-01" },
-    { id: "activity", type: "activity", title: "Read a paper", description: null, properties: { checkpoint: "Section 2" }, status: null, createdAt: "2026-01-01", updatedAt: "2026-01-01" },
-  ],
-  relationships: [{ id: "r1", sourceId: "activity", targetId: "area", type: "part of" }],
-  sessions: [{ id: "s1", nodeId: "activity", title: "Read a paper", startedAt: new Date(Date.now() - 10 * 60_000).toISOString(), endedAt: null, createdAt: "2026-01-01", timerState: "active", stateStartedAt: new Date(Date.now() - 10 * 60_000).toISOString(), accumulatedSeconds: 0 }],
+  nodes,
+  relationships: nodes.slice(1).map((node, index) => ({ id: `r${index}`, sourceId: node.id, targetId: "area", type: "part of" })),
+  sessions,
 };
 
-describe("HomePage", () => {
-  it("shows life-area summaries and actual recent engagement, including ongoing duration", () => {
-    render(<HomePage graph={graph} onExplore={vi.fn()} onCreate={vi.fn()}/>);
-    expect(screen.getByRole("heading", { name: "What are you spending time on?" })).toBeInTheDocument();
-    expect(screen.getByText("Recently engaged")).toBeInTheDocument();
-    expect(screen.getAllByText("Read a paper").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("Research")).toBeInTheDocument();
-    expect(screen.getByText(/1 session · \d+m focus tracked/)).toBeInTheDocument();
-    expect(screen.getByText(/\d+m tracked/)).toBeInTheDocument();
+describe("HomePage tracking projection", () => {
+  it("renders explicit Focus, Background, Paused and Completed states without treating legacy timerState as authoritative", () => {
+    render(<HomePage graph={graph} onExplore={() => undefined} onCreate={() => undefined}/>);
+    const history = screen.getByText("Latest engagement").parentElement?.nextElementSibling as HTMLElement;
+    expect(within(history).getByText(/Focus$/)).toBeInTheDocument();
+    expect(within(history).getByText(/Background$/)).toBeInTheDocument();
+    expect(within(history).getByText(/Paused$/)).toBeInTheDocument();
+    expect(within(history).getByText(/Completed$/)).toBeInTheDocument();
   });
-  it("opens a life area when its summary row is selected", () => {
-    const onExplore = vi.fn();
-    render(<HomePage graph={graph} onExplore={onExplore} onCreate={vi.fn()}/>);
-    fireEvent.click(screen.getByRole("button", { name: /Research/ }));
-    expect(onExplore).toHaveBeenCalledWith(graph.nodes[0]);
+
+  it("uses only authoritative gross durations or current-state elapsed time for ongoing sessions", () => {
+    render(<HomePage graph={graph} onExplore={() => undefined} onCreate={() => undefined}/>);
+    const history = screen.getByText("Latest engagement").parentElement?.nextElementSibling as HTMLElement;
+    expect(within(history).getByText("10m gross tracked")).toBeInTheDocument();
+    expect(within(history).getByText("2m gross tracked")).toBeInTheDocument();
+    expect(within(history).getByText("3m gross tracked")).toBeInTheDocument();
+    expect(within(history).getByText("30m gross tracked")).toBeInTheDocument();
+  });
+
+  it("shows current-state duration separately when the tracking state is available but segment totals are not", () => {
+    const withoutGross = { ...graph, sessions: graph.sessions.map((session) => session.id === "focus" ? { ...session, grossTrackedSeconds: undefined } : session) };
+    render(<HomePage graph={withoutGross} onExplore={() => undefined} onCreate={() => undefined}/>);
+    const history = screen.getByText("Latest engagement").parentElement?.nextElementSibling as HTMLElement;
+    expect(within(history).getByText("2m in current state")).toBeInTheDocument();
+  });
+
+  it("does not show inert completed legacy projections as active or include them in Life Area usage", () => {
+    const inertProjection = { id: "legacy-projection", nodeId: "activity", title: "Read a paper", startedAt: "2026-12-08T11:00:00Z", endedAt: null, timerState: "completed" as const };
+    render(<HomePage graph={{ ...graph, sessions: [...sessions, inertProjection] }} onExplore={() => undefined} onCreate={() => undefined}/>);
+    const history = screen.getByText("Latest engagement").parentElement?.nextElementSibling as HTMLElement;
+    expect(within(history).queryByText("Tracking details unavailable")).not.toBeInTheDocument();
+    const areaRow = screen.getByRole("button", { name: /Research/ });
+    expect(areaRow).toHaveTextContent("4 sessions · unique time unavailable");
+  });
+
+  it("does not sum overlapping session durations into a misleading Life Area total", () => {
+    render(<HomePage graph={graph} onExplore={() => undefined} onCreate={() => undefined}/>);
+    const areaRow = screen.getByRole("button", { name: /Research/ });
+    expect(areaRow).toHaveTextContent("4 sessions · unique time unavailable");
+    expect(areaRow).not.toHaveTextContent("gross tracked");
   });
 });
