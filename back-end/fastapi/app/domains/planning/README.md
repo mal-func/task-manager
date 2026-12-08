@@ -24,11 +24,11 @@ Router: app.domains.planning.router.router (prefix /planning).
 - POST /planning/schedules — create a schedule.
 - PATCH /planning/schedules/{id} — update a schedule; validates the resulting full schedule.
 - DELETE /planning/schedules/{id} — cancel a schedule while retaining its historical row.
-- GET /planning/calendar?from=&to=&scopeNodeId=&includeUnscheduled= — range-filtered v1 schedules for the selected node and all primary descendants; optionally includes unscheduled nodes. The implementation additionally returns null-node availability windows as a proposed extension pending product approval, not part of the v1 acceptance baseline.
+- GET /planning/calendar?from=&to=&scopeNodeId=&includeUnscheduled= — range-filtered v1 schedules for the selected node and all primary descendants; optionally includes unscheduled nodes. The implementation also returns user-level null-node availability windows in both scoped and unscoped results. Availability is not a commitment and never starts or changes tracking.
 
 A period is a planned commitment window attached to a node; a time_block is an exact timed commitment; a deadline is an independent deadline and is not treated as a planned end. Multiple schedule rows per node are supported. Date-only boundaries remain SQL DATE values and are never coerced to midnight UTC.
 
-**Proposed extension, pending product approval:** `availability` is a user-level window with `nodeId: null`, both start and end required as either date-only values or offset-aware instants, and no deadline or target duration. It is not a commitment and never starts or changes tracking. The current implementation supports one-off availability only. This is not in the v1 acceptance baseline.
+**Availability is a supported user-level schedule kind:** `availability` has `nodeId: null`, both start and end required as either date-only values or offset-aware instants, and no deadline or target duration. It is not a commitment and never starts or changes tracking. The current implementation supports one-off availability only. Availability appears in scoped and unscoped calendar and planned-timeline results, but cannot be a reminder target.
 
 Schedulable node types are life_area, activity, subject, pursuit, action, and task. The current hierarchy contract calls the final-level peers action/task; both are accepted. scopeNodeId includes the selected node and its transitive primary descendants. Primary edges are part of from child (source) to parent (target), or the inverse contains from parent (source) to child (target). Cross-links such as related to are never traversed. The PR #8 planning calendar currently includes availability in scoped results. PR #9 planned timeline currently excludes null-node availability because its scoped schedule query applies `nodeId IN scopeIds`. If product approves availability, the timeline must use the same scoped inclusion rule; until then, availability is an implementation extension outside v1 acceptance.
 
@@ -63,7 +63,7 @@ The reminders domain must not generate recurrence.
 
 ## Timeline consumer contract
 
-The intended scoped-availability policy is conditional on product approval: if enabled, both `/planning/calendar` and `/timeline/planned` must include user-level null-node availability in a scoped result. Current PR #8 and PR #9 implementations do not yet agree (calendar includes; planned timeline excludes).
+User-level null-node availability is included in both `/planning/calendar` and `/timeline/planned`, including scoped results. It remains independent of the selected hierarchy node and must not be assigned to a node.
 
 Timeline is a read model and must not mutate these records.
 
@@ -80,7 +80,7 @@ The domain routers are intentionally not registered in main.py, and domain model
 1. Import PlanningSchedule, RecurrenceRule, and TaskOccurrence during model metadata initialization.
 2. Register app.domains.planning.router.router and app.domains.recurrence.router.router under the existing /api/v1 prefix.
 3. Add the corresponding migration after reviewing the model definitions against the deployed MySQL version.
-4. Connect event recording in the same transaction when the shared event recorder is available. Expected event families are scheduled, deadline_changed, rescheduled, recurrence_created, occurrence_generated, and occurrence_skipped. This domain does not duplicate the events domain's append-only event table.
+4. Call the canonical event recorder in the same transaction for schedule create/update/cancel, deadline changes, availability lifecycle, recurrence rule changes, occurrence generation, overdue transitions, completion, skipping, dismissal and rescheduling. This domain does not duplicate the events domain's append-only event table.
 
 Both routers use the shared authenticated-user and CSRF dependencies. No frontend or main application files are changed in this workstream.
 
@@ -103,3 +103,8 @@ Run from back-end/fastapi:
 6. **Create-request idempotency:** resolved with persisted owner-scoped idempotencyKey and requestHash columns plus unique (ownerId, idempotencyKey) constraints on both creation tables. Creation POSTs require the header; matching retries replay the original resource and mismatched payloads return 409.
 
 7. **Calendar hierarchy scope:** resolved as selected node plus transitive primary descendants. The implementation recognizes part of (child source → parent target) and contains (parent source → child target); cross-links are excluded. The hierarchy owner must preserve the one-primary-parent invariant and avoid cycles.
+
+
+## Integrated event behavior
+
+The integrated router records planning and recurrence lifecycle events through `app.domains.events.recorder.record_event` before the owning transaction commits. Generated occurrences and overdue transitions are recorded with their occurrence identity and rule context. A failed transaction therefore cannot leave an event that describes a state change that did not persist.
