@@ -25,6 +25,15 @@ def _union(intervals: list[tuple[datetime, datetime]]) -> list[tuple[datetime, d
     return [(a, b) for a, b in result]
 
 
+def _unassigned_gaps(intervals: list[tuple[datetime, datetime]], tracking_started_at: datetime | None,
+                     start: datetime, end: datetime):
+    """Unknown tracking boundary means unknown unassigned time, not range start."""
+    if tracking_started_at is None:
+        return []
+    boundary = max(start, _utc(tracking_started_at))
+    return _complement(intervals, boundary, end) if end > boundary else []
+
+
 def _complement(intervals: list[tuple[datetime, datetime]], start: datetime, end: datetime):
     cursor, gaps = start, []
     for left, right in _union(intervals):
@@ -44,6 +53,12 @@ async def reconstruct_actual_timeline(db: AsyncSession, owner_id: str, from_at: 
     from app.domains.tracking.models import (
         TrackingCorrection, TrackingSegment, TrackingSessionState, UserTrackingState,
     )
+
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    try:
+        display_zone = ZoneInfo(timezone_name)
+    except ZoneInfoNotFoundError:
+        raise ValueError("timezone must be a valid IANA timezone") from None
 
     left, right = _utc(from_at), _utc(to_at)
     if right <= left:
@@ -135,9 +150,8 @@ async def reconstruct_actual_timeline(db: AsyncSession, owner_id: str, from_at: 
         })
         assigned.append(clipped)
     state = await db.get(UserTrackingState, owner_id)
-    boundary = _utc(state.tracking_started_at) if state and state.tracking_started_at else left
-    unassigned_start = max(left, boundary)
-    gaps = _complement(assigned, unassigned_start, effective_right) if effective_right > unassigned_start else []
+    tracking_boundary = state.tracking_started_at if state else None
+    gaps = _unassigned_gaps(assigned, tracking_boundary, left, effective_right)
     domain_events = list(await db.scalars(select(DomainEvent).where(
         DomainEvent.owner_id == owner_id, DomainEvent.occurred_at >= left,
         DomainEvent.occurred_at < right,
@@ -190,6 +204,7 @@ async def reconstruct_actual_timeline(db: AsyncSession, owner_id: str, from_at: 
         "from": left.isoformat().replace("+00:00", "Z"),
         "to": right.isoformat().replace("+00:00", "Z"),
         "asOf": as_of.isoformat().replace("+00:00", "Z"),
+        "timezone": display_zone.key,
         "intervals": sorted(intervals, key=lambda x: (x["start"], x["id"])),
         "pausedIntervals": sorted(pauses, key=lambda x: (x["start"], x["sessionId"])),
         "unassignedIntervals": [{"start": a.isoformat().replace("+00:00", "Z"),
