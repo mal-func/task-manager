@@ -106,8 +106,12 @@ Conceptual fields:
     timezone: IANA timezone
     scheduleKind: period | time_block | deadline
     createdAt: UTC datetime
+    idempotencyKey: string | null
+    requestHash: SHA-256 hex | null
 
-All schedule fields are optional except the owning node and schedule identity. Date-only schedules must be representable without inventing a time. Do not force schedules onto every task.
+Schedule identity and owner are required. For the v1 baseline schedule kinds (`period`, `time_block`, `deadline`), nodeId is required. Date-only schedules must be representable without inventing a time. Do not force schedules onto every task.
+
+**Proposed product extension — not in the v1 acceptance baseline:** the implementation has an additive `availability` schedule kind with `nodeId=null`, a complete bounded date-only or offset-aware window, and no deadline or target duration. It represents user-level availability, not a commitment, and does not affect tracking. Product approval is required before this becomes an accepted v1 requirement.
 
 Core endpoints:
 - GET /planning/schedules?from=&to=&nodeId=
@@ -117,6 +121,10 @@ Core endpoints:
 - GET /planning/calendar?from=&to=&scopeNodeId=
 
 A node can have a broad planned period while child tasks remain unscheduled. A deadline is not equivalent to a planned end.
+
+scopeNodeId on calendar/planned-timeline reads means the selected node plus all transitive primary descendants. Primary hierarchy edges are part of (child source -> parent target) and contains (parent source -> child target); cross-links are excluded. The one-primary-parent invariant applies. If the availability extension is approved, user-level availability must be included in scoped calendar and planned-timeline results. Current PR #8 planning calendar includes it, while PR #9 planned timeline currently excludes null-node rows; align those implementations before enabling the extension.
+
+POST /planning/schedules and POST /recurrence/rules require Idempotency-Key (8–128 characters). Persist the key and SHA-256 hash of the normalized request on the created row, with a unique (ownerId, idempotencyKey) constraint. Same key + same payload replays the original resource; same key + different payload returns 409. Keys are scoped independently per endpoint/table. Legacy rows may retain null keys.
 
 ## 5. Recurrence contract
 
@@ -156,6 +164,8 @@ Core endpoints:
 - PATCH /recurrence/occurrences/{id}
 
 Generation must be idempotent for a rule/date/time-zone combination.
+
+Weekday numbering is Monday=0 through Sunday=6. Weekly rules without byWeekday use the weekday of startDate; custom rules require byWeekday and interpret interval as every N weeks anchored to the week containing startDate. Monthly rules are anchored to the day number of startDate, clamped to the final day of shorter months (Jan 31 -> Feb 28/29 -> Mar 31). During a DST fall-back fold, choose the earlier offset (fold=0). During a spring-forward gap, shift forward to the first valid local minute.
 
 ## 6. Event contract
 
@@ -203,7 +213,7 @@ Core endpoints:
 - POST /reminders/{id}/snooze
 - POST /reminders/{id}/dismiss
 
-Delivery must be idempotent and retryable. In-app delivery is the first supported channel; provider adapters can add push notifications later.
+A date-only occurrence has no delivery instant. A reminder referencing it must supply an explicit fireAt; the system must not infer midnight or another default time. Delivery must be idempotent and retryable. In-app delivery is the first supported channel; provider adapters can add push notifications later.
 
 ## 8. Timeline read contracts
 
@@ -224,7 +234,7 @@ Returns:
 
 GET /timeline/planned?from=&to=&scopeNodeId=&includeUnscheduled=
 
-Returns schedules and recurrence occurrences, including:
+Returns v1 baseline schedules and recurrence occurrences, including. If the proposed availability extension is approved, it must also include user-level availability in scoped results, even though it has no hierarchy node.
 - node and breadcrumb,
 - planned start/end/deadline,
 - status,
