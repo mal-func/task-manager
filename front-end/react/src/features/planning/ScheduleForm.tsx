@@ -63,7 +63,7 @@ export function ScheduleForm({
     >
       <label>
         Schedule type
-        <select value={kind} onChange={(event) => setKind(event.target.value as ScheduleInput["scheduleKind"])}>
+        <select value={kind} disabled={!!initial} onChange={(event) => setKind(event.target.value as ScheduleInput["scheduleKind"])}>
           <option value="time_block">Specific time block</option>
           <option value="period">Planned period</option>
           <option value="deadline">Deadline only</option>
