@@ -106,3 +106,96 @@ jobs:
           cat /tmp/perosna-api.log
           echo "FastAPI did not become healthy against MySQL." >&2
           exit 1
+
+  integrated-e2e:
+    name: React + FastAPI + MySQL browser integration
+    if: github.ref == 'refs/heads/integration/perosna-release-candidate' || github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    needs: [frontend, backend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: deployment/package-lock.json
+      - name: Configure isolated E2E environment
+        run: |
+          cat > deployment/compose/.env <<'EOF'
+          PUBLIC_ORIGIN=http://localhost:8080
+          DB_PASSWORD=cdis_dev_password
+          DB_ROOT_PASSWORD=cdis_root_dev_password
+          JWT_ACCESS_SECRET=ci-only-secret-that-is-at-least-32-characters
+          SEED_ADMIN_EMAIL=e2e-admin@example.com
+          SEED_ADMIN_PASSWORD=e2e-admin-password
+          SEED_ADMIN_NAME=Administrator
+          EOF
+      - name: Start React + FastAPI + MySQL stack and apply migrations
+        working-directory: deployment
+        run: CDIS_BACKEND=fastapi ./scripts/e2e-up.sh
+      - name: Install Playwright dependencies
+        working-directory: deployment
+        run: npm ci
+      - name: Install Chromium
+        working-directory: deployment
+        run: npx playwright install --with-deps chromium
+      - name: Run browser end-to-end suite
+        working-directory: deployment
+        run: npm run test:e2e
+      - name: Collect Compose logs on failure
+        if: failure()
+        working-directory: deployment
+        run: docker compose -f compose/compose.yaml -f compose/compose.fastapi.yaml logs
+      - name: Upload Playwright artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perosna-playwright-results
+          path: |
+            deployment/playwright-report/
+            deployment/test-results/
+          if-no-files-found: ignore
+      - name: Tear down E2E stack
+        if: always()
+        working-directory: deployment
+        run: docker compose -f compose/compose.yaml -f compose/compose.fastapi.yaml down -v --remove-orphans
+
+  publish:
+    name: Publish PerOSna production images to GHCR
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [frontend, backend, integrated-e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish React frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./front-end/react
+          file: ./front-end/react/Dockerfile
+          push: true
+          build-args: |
+            VITE_APP_NAME=PerOSna
+            VITE_APP_ENV=production
+            VITE_API_BASE_URL=/api/v1
+          tags: |
+            ghcr.io/${{ github.repository }}-frontend:${{ github.sha }}
+            ghcr.io/${{ github.repository }}-frontend:main
+      - name: Build and publish FastAPI backend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./back-end/fastapi
+          file: ./back-end/fastapi/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}-backend:${{ github.sha }}
+            ghcr.io/${{ github.repository }}-backend:main
