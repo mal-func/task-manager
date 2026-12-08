@@ -20,13 +20,13 @@ test.describe("PerOSna workspace navigation", () => {
 
   test("global Timeline loads", async ({ page }) => {
     await page.getByRole("link", { name: "Timeline" }).first().click();
-    await expect(page).toHaveURL(/\\/timeline$/);
+    await expect(page).toHaveURL(/\/timeline$/);
     await expect(page.getByRole("heading", { name: "Timeline" })).toBeVisible();
   });
 
   test("Tracking workspace loads", async ({ page }) => {
     await page.getByRole("link", { name: "Tracking" }).first().click();
-    await expect(page).toHaveURL(/\\/tracking$/);
+    await expect(page).toHaveURL(/\/tracking$/);
     await expect(page.getByRole("heading", { name: "Planning & tracking" })).toBeVisible();
   });
 });
