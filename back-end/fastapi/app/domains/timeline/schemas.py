@@ -8,6 +8,7 @@ class TimelineRange(BaseModel):
     from_at: datetime
     to_at: datetime
     as_of: datetime
+    timezone: str = "UTC"
 
 
 class TimelineInterval(BaseModel):
