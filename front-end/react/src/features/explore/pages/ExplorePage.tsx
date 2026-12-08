@@ -7,7 +7,7 @@ type ViewMode = "chronological" | "network";
 export interface ExplorePageProps {
   graph: HierarchyGraph;
   initialNode?: HierarchyNode | null;
-  onCreate: (type: "life_area" | "subject" | "activity" | "action", parent?: HierarchyNode) => void;
+  onCreate: (type: "life_area" | "subject" | "pursuit" | "activity" | "action", parent?: HierarchyNode) => void;
   onOpenNode?: (node: HierarchyNode) => void;
 }
 
@@ -142,7 +142,7 @@ export default function ExplorePage({ graph, initialNode = null, onCreate, onOpe
   if (record) return <RecordDetail node={record} graph={graph} onBack={() => setCurrentId(null)}/>;
 
   return <div className="mx-auto max-w-7xl space-y-6 px-5 py-8 sm:px-8">
-    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#9ba198]">Navigate your memory</p><h1 className="mt-2 font-[Manrope] text-3xl font-bold text-[#303a32]">{current?.title ?? "Explore"}</h1><p className="mt-2 text-sm text-[#899187]">{current ? "Explore the contents of this space, or inspect its connections." : "Start with a life area. Each level opens into its own context."}</p></div><div className="flex gap-2">{current?.type === "life_area" && <button onClick={() => onCreate("subject", current)} className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#dfe7dc] bg-white px-3 text-xs font-semibold text-[#60775f]"><Plus size={14}/>Add subject</button>}{(current?.type === "life_area" || (current && SECOND_LEVEL_TYPES.has(current.type))) && <button onClick={() => {
+    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-[10px] font-bold uppercase tracking-[.15em] text-[#9ba198]">Navigate your memory</p><h1 className="mt-2 font-[Manrope] text-3xl font-bold text-[#303a32]">{current?.title ?? "Explore"}</h1><p className="mt-2 text-sm text-[#899187]">{current ? "Explore the contents of this space, or inspect its connections." : "Start with a life area. Each level opens into its own context."}</p></div><div className="flex gap-2">{current?.type === "life_area" && <button onClick={() => onCreate("subject", current)} className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#dfe7dc] bg-white px-3 text-xs font-semibold text-[#60775f]"><Plus size={14}/>Add subject</button>} {current?.type === "life_area" && <button onClick={() => onCreate("pursuit", current)} className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#dfe7dc] bg-white px-3 text-xs font-semibold text-[#60775f]"><Plus size={14}/>Add pursuit</button>}{(current?.type === "life_area" || (current && SECOND_LEVEL_TYPES.has(current.type))) && <button onClick={() => {
       const parent = current.type === "life_area" ? current : parentOf(current, graph.relationships, nodes);
       onCreate("activity", parent ?? undefined);
     }} className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#506b59] px-3 text-xs font-semibold text-white"><Plus size={14}/>Add activity</button>}
