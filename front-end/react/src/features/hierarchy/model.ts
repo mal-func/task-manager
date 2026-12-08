@@ -60,9 +60,19 @@ export function unclassifiedNodes(graph: HierarchyGraph): HierarchyNode[] {
   return graph.nodes.filter((node) => node.type !== "life_area" && !parentOf(node, graph.relationships, graph.nodes));
 }
 
+/**
+ * The legacy memory projection marks new tracking sessions "completed" while
+ * leaving endedAt null. Without the tracking-domain status those rows carry no
+ * trustworthy state or duration and must not be treated as active/completed.
+ */
+export function isSupportedEngagementRecord(session: HierarchyGraph["sessions"][number]): boolean {
+  return Boolean(session.status) || !(session.timerState === "completed" && session.endedAt === null);
+}
+
 export function latestEngagements(graph: HierarchyGraph): HierarchyNode[] {
   const latest = new Map<string, number>();
   for (const session of graph.sessions) {
+    if (!isSupportedEngagementRecord(session)) continue;
     if (!session.nodeId) continue;
     const time = Date.parse(session.startedAt);
     if (Number.isFinite(time)) latest.set(session.nodeId, Math.max(latest.get(session.nodeId) ?? 0, time));
