@@ -35,7 +35,7 @@ function sessionDurationLabel(session: EngagementRecord): string | null {
 }
 
 function areaUsage(area: HierarchyNode, graph: HierarchyGraph) {
-  const ids = descendantsOf(area.id, graph.relationships);
+  const ids = descendantsOf(area.id, graph.relationships, graph.nodes);
   const sessions = graph.sessions.filter((session) =>
     session.nodeId && ids.has(session.nodeId) && isSupportedEngagementRecord(session)
   );
