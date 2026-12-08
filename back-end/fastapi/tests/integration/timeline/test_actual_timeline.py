@@ -9,6 +9,7 @@ tracking_models = pytest.importorskip("app.domains.tracking.models", reason="tra
 TrackingSegment = tracking_models.TrackingSegment
 UserTrackingState = tracking_models.UserTrackingState
 from app.domains.timeline.actual_timeline import reconstruct_actual_timeline
+from app.domains.events.recorder import record_event
 
 
 def at(hour, minute=0):
@@ -40,11 +41,36 @@ async def test_actual_timeline_keeps_concurrent_sessions_overlapping_and_derives
             UserTrackingState(user_id=owner_id, tracking_started_at=at(8), revision=0),
         ])
         await db.commit()
-        result = await reconstruct_actual_timeline(db, owner_id, at(8), at(12), as_of=at(12))
+        await record_event(db, owner_id=owner_id, event_type="session_started",
+            entity_type="session", entity_id=session_ids[0], session_id=session_ids[0],
+            node_id=node_ids[0], occurred_at=at(9), idempotency_key="timeline-start-1")
+        result = await reconstruct_actual_timeline(db, owner_id, at(8), at(12), as_of=at(12), timezone_name="Asia/Kolkata")
+        assert result["timezone"] == "Asia/Kolkata"
+        assert [event["eventType"] for event in result["events"]] == ["session_started"]
         assert len(result["intervals"]) == 2
         assert {item["mode"] for item in result["intervals"]} == {"focus", "background"}
         assert result["unassignedIntervals"] == [
             {"start": at(8).isoformat().replace("+00:00", "Z"), "end": at(9).isoformat().replace("+00:00", "Z")},
             {"start": at(10, 30).isoformat().replace("+00:00", "Z"), "end": at(12).isoformat().replace("+00:00", "Z")},
         ]
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_actual_timeline_does_not_infer_unassigned_before_unknown_tracking_start():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    owner_id, node_id, session_id = str(uuid4()), str(uuid4()), str(uuid4())
+    async with factory() as db:
+        db.add(User(id=owner_id, email=f"{owner_id}@example.test", name="Owner", password_hash="x"))
+        await db.flush()
+        db.add(MemoryNode(id=node_id, owner_id=owner_id, node_type="activity", title="Activity", properties={}))
+        db.add(MemorySession(id=session_id, owner_id=owner_id, node_id=node_id, title="Activity",
+            started_at=at(9), timer_state="completed", accumulated_seconds=0, break_seconds=0))
+        db.add(UserTrackingState(user_id=owner_id, tracking_started_at=None, revision=0))
+        await db.commit()
+        result = await reconstruct_actual_timeline(db, owner_id, at(8), at(12), as_of=at(12))
+        assert result["unassignedIntervals"] == []
     await engine.dispose()
