@@ -17,7 +17,7 @@ All time ranges are half-open `[from,to)`, require offset-aware ISO-8601 instant
 
 ## Integration notes
 
-Tracking, planning and recurrence producers must call `record_event` from their owning domains in the same transaction as each state mutation. The timeline reads canonical `domain_events` for transitions/audit history and authoritative tracking segments plus correction overlays for actual elapsed intervals. Register `events.router` and `timeline.router` under `/api/v1` in the integration-owned `main.py`, import `DomainEvent` before metadata/migration inspection, and add the migration in the integration workstream. This branch intentionally does not edit those shared files or migrations.
+Tracking producers call `record_event` from their owning transaction for session transitions, inactivity reviews, and focus-group membership changes. The canonical tracking family includes `session_inactivity_reviewed`, `focus_group_members_added`, and `focus_group_members_removed`. Planning and recurrence producers must call `record_event` from their owning domains in the same transaction as each state mutation. The timeline reads canonical `domain_events` for transitions/audit history and authoritative tracking segments plus correction overlays for actual elapsed intervals. Register `events.router` and `timeline.router` under `/api/v1` in the integration-owned `main.py`, import `DomainEvent` before metadata/migration inspection, and add the migration in the integration workstream. This branch intentionally does not edit those shared files or migrations.
 
 
 ## SRS verification checklist
@@ -34,7 +34,7 @@ Tracking, planning and recurrence producers must call `record_event` from their 
 | Actual timeline | Authoritative tracking segments plus correction overlays; overlapping Focus/Background intervals are preserved; unassigned time is the complement of assigned intervals | Implemented; runtime requires tracking domain |
 | Pauses and open intervals | Per-session gaps and paused projection are returned separately; open segments are clipped at `as_of` | Implemented; runtime requires tracking domain |
 | Historical correction audit | Canonical correction events remain in event history; corrected segments replace effective intervals without deleting source events | Implemented subject to tracking correction contract |
-| Timezone boundaries | Offset-aware UTC instants; actual timeline accepts/returns validated IANA display timezone; date-only planning evaluated in each schedule/rule timezone | Implemented; frontend adapter query forwarding is tracked in PR #11 |
+| Timezone boundaries | Offset-aware UTC instants; actual timeline accepts/returns validated IANA display timezone; date-only planning evaluated in each schedule/rule timezone | Implemented; frontend adapter query forwarding is implemented on PR #11's branch and awaiting its CI/review |
 | Contextual chronology | Node and primary descendants only; event lookup includes node/entity/session identifiers | Implemented |
 | Explicit hierarchy only | Descendant traversal uses only `part of` and `contains`; temporal proximity and `related to` do not create hierarchy | Implemented |
 | Global event history API | Authenticated `GET /events` and entity history endpoints | Implemented |
