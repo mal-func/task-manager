@@ -27,6 +27,26 @@ describe("hierarchy model", () => {
     expect(childrenOf("subject", graph.relationships, graph.nodes)).toEqual([]);
     expect(parentOf(graph.nodes[2], graph.relationships, graph.nodes)?.id).toBe("area");
   });
+
+  it("places Pursuits at the second level and Actions/Tasks below Activities", () => {
+    const pursuit = { ...graph.nodes[1], id: "pursuit", type: "pursuit", title: "Emotion regulation" };
+    const action = { ...graph.nodes[2], id: "action", type: "action", title: "Annotate paper" };
+    const task = { ...graph.nodes[2], id: "task", type: "task", title: "Draft notes" };
+    const expanded = {
+      ...graph,
+      nodes: [...graph.nodes, pursuit, action, task],
+      relationships: [
+        ...graph.relationships,
+        { id: "r3", sourceId: pursuit.id, targetId: "area", type: "part of" },
+        { id: "r4", sourceId: action.id, targetId: "activity", type: "part of" },
+        { id: "r5", sourceId: task.id, targetId: "activity", type: "part of" },
+      ],
+    };
+    expect(parentOf(pursuit, expanded.relationships, expanded.nodes)?.id).toBe("area");
+    expect(parentOf(action, expanded.relationships, expanded.nodes)?.id).toBe("activity");
+    expect(childrenOf("activity", expanded.relationships, expanded.nodes).map((node) => node.type)).toEqual(["action", "task"]);
+  });
+
   it("does not treat cross-links or invalid parent types as hierarchy relationships", () => {
     const crossLinked = {
       ...graph,
