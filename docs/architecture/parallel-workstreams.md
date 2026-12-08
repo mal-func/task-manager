@@ -1,7 +1,7 @@
 # Parallel implementation ownership
 
 Repository: mal-func/task-manager  
-Integration branch: feature/perosna-domain-architecture
+Integration branch: integration/perosna-release-candidate
 
 ## Agent 0 — Architecture and integration
 
@@ -119,3 +119,8 @@ If an agent needs a shared contract change, it opens an issue/PR comment and wai
 6. Full integration, migration tests, frontend tests/build, backend CI.
 
 Frontend agents can work in parallel using mocked responses before backend endpoints are merged.
+
+
+## Coordinator handoff update (2026-12-08)
+
+The release candidate is assembled on `integration/perosna-release-candidate`. PRs #7–#12 have been merged into that branch after their individual CI checks passed. The coordinator owns the integration migration, model metadata imports, FastAPI router registration, event producer completion, availability alignment and global Tracking/Timeline route exposure. The feature branches remain available for audit; `main` has not been changed by this integration pass.
