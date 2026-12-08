@@ -58,6 +58,7 @@ async def test_concurrent_sessions_transitions_groups_and_metrics():
         state = await service.get_tracking_state(db, user, origin + timedelta(minutes=42))
         assert {item["status"] for item in state["sessions"]} == {"focus", "background", "completed"}
         assert state["currentFocusGroup"]["id"] == group_id
+        assert set(state["currentFocusGroup"]["sessionIds"]) == {second}
     await engine.dispose()
 
 
@@ -109,6 +110,15 @@ async def test_historical_correction_is_append_only_and_replaces_derived_duratio
         corrections = list((await db.scalars(select(TrackingCorrection).where(
             TrackingCorrection.session_id == session_id))).all())
         metrics = await service.get_metrics(db, user, origin, origin + timedelta(hours=1))
+        recovered = await service.get_tracking_state(db, user, origin + timedelta(hours=2))
+        corrected_segments = next(
+            item["segments"] for item in recovered["sessions"] if item["id"] == session_id
+        )
+        assert len(corrected_segments) == 1
+        assert corrected_segments[0]["mode"] == "focus"
+        assert corrected_segments[0]["startedAt"] == origin.isoformat()
+        assert corrected_segments[0]["endedAt"] == (origin + timedelta(minutes=8)).isoformat()
+        assert corrected_segments[0]["id"].startswith("correction:")
         assert len(before) == len(after) == 1
         assert len(corrections) == 2
         projection = await db.get(TrackingSessionState, session_id)
