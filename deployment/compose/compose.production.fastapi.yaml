@@ -32,6 +32,7 @@ services:
     image: ${BACKEND_IMAGE_FASTAPI:?BACKEND_IMAGE_FASTAPI is required}:${BACKEND_VERSION:?BACKEND_VERSION is required}
     environment:
       DATABASE_URL: mysql+asyncmy://cdis:${DB_PASSWORD}@mysql:3306/cdis
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
       BCRYPT_SALT_ROUNDS: 12
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
