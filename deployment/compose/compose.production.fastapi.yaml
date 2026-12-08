@@ -24,6 +24,7 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_URL: mysql+asyncmy://cdis:${DB_PASSWORD}@mysql:3306/cdis
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
     depends_on:
       mysql:
         condition: service_healthy
