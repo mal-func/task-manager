@@ -15,7 +15,7 @@ from app.database import Base
 import app.models  # noqa: F401 - register shared FK targets
 from app.domains.tracking import service
 from app.domains.tracking.models import UserTrackingState
-from app.domains.tracking.schemas import HistoricalSegment, SessionCorrection, SessionStart, ResumeSession
+from app.domains.tracking.schemas import HistoricalSegment, SessionCorrection, SessionStart
 from app.models import MemoryNode, User
 
 
