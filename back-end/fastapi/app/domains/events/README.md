@@ -40,7 +40,7 @@ Tracking producers call `record_event` from their owning transaction for session
 | Global event history API | Authenticated `GET /events` and entity history endpoints | Implemented |
 | Timeline API | `GET /timeline/actual`, `/planned`, and `/contextual/{node_id}` contracts | Implemented; router registration is integration-owned |
 | MySQL schema and API registration | Migration and `main.py` router registration are outside this domain branch's ownership | Awaiting integration workstream |
-| Dependency strategy | Planned-timeline model imports are lazy and fail at request time with an explicit PR #8/base dependency message; tests use real Agent 2 models when available and skip only when absent | Implemented |
+| Dependency strategy | Planned-timeline model imports are lazy and return HTTP 503 with an explicit PR #8/base dependency message; tests use real Agent 2 models when available and skip only when absent | Implemented |
 
 ## Producer coverage and API contracts
 
