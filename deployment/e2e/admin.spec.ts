@@ -9,7 +9,7 @@ test.describe("Role assignment", () => {
     await loginAs(page, seededAdmin);
     await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("menuitem", { name: "Users" }).click();
-    await expect(page).toHaveURL(/\\/users$/);
+    await expect(page).toHaveURL((url) => url.pathname === "/users");
     await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
     const adminRow = page.getByRole("row", { name: new RegExp(seededAdmin.email) });
     await expect(adminRow.getByText("You")).toBeVisible();
