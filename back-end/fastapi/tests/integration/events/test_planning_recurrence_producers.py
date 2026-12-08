@@ -44,9 +44,10 @@ async def test_schedule_and_recurrence_lifecycle_is_recorded_atomically():
         db.add_all([owner, node])
         await db.commit()
 
-        start = datetime(2026, 12, 8, 9, tzinfo=timezone.utc)
+        today = datetime.now(timezone.utc).date()
+    start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc) + timedelta(hours=9)
         end = start + timedelta(hours=1)
-        created = await create_schedule(
+        await create_schedule(
             ScheduleCreate.model_validate({
                 "nodeId": node_id,
                 "scheduleKind": "time_block",
@@ -109,7 +110,7 @@ async def test_schedule_and_recurrence_lifecycle_is_recorded_atomically():
                 "frequency": "daily",
                 "interval": 1,
                 "timezone": "UTC",
-                "startDate": "2026-12-08",
+                "startDate": today.isoformat(),
             }),
             "recurrence-create-key",
             owner,
@@ -126,8 +127,8 @@ async def test_schedule_and_recurrence_lifecycle_is_recorded_atomically():
         )) is not None
 
         await list_occurrences(
-            date(2026, 12, 8),
-            date(2026, 12, 9),
+            today,
+            today + timedelta(days=1),
             None,
             None,
             owner,
