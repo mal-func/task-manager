@@ -134,6 +134,10 @@ jobs:
       - name: Start React + FastAPI + MySQL stack and apply migrations
         working-directory: deployment
         run: CDIS_BACKEND=fastapi bash ./scripts/e2e-up.sh
+      - name: Verify the reminder worker is running
+        working-directory: deployment
+        run: |
+          docker compose -f compose/compose.yaml -f compose/compose.fastapi.yaml ps --status running -q reminder-worker | grep -q .
       - name: Install Playwright dependencies
         working-directory: deployment
         run: npm ci
