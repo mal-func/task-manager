@@ -33,13 +33,13 @@ test.describe("PerOSna workspace navigation", () => {
 
   test("global Timeline route loads", async ({ page }) => {
     await page.goto("/timeline");
-    await expect(page).toHaveURL(/\\/timeline$/);
+    await expect(page).toHaveURL(/\/timeline$/);
     await expect(page.getByRole("heading", { name: "Timeline" })).toBeVisible();
   });
 
   test("Tracking workspace route loads", async ({ page }) => {
     await page.goto("/tracking");
-    await expect(page).toHaveURL(/\\/tracking$/);
+    await expect(page).toHaveURL(/\/tracking$/);
     await expect(page.getByRole("heading", { name: "Planning & tracking" })).toBeVisible();
   });
 });
@@ -49,7 +49,7 @@ test.describe("Account menu navigation", () => {
     await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("menuitem", { name: "Settings" }).click();
 
-    await expect(page).toHaveURL(/\\/settings$/);
+    await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
     await expect(page.getByText(user.email)).toBeVisible();
   });
