@@ -8,7 +8,7 @@ from uuid import uuid4
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 from .models import DomainEvent
-from .repository import append, get_by_idempotency_key
+from .repository import append, get_by_idempotency_key, get_by_idempotency_key_current
 
 
 def utc(value: datetime) -> datetime:
@@ -66,7 +66,10 @@ async def record_event(db: AsyncSession, *, owner_id: str, event_type: str,
         async with db.begin_nested():
             return await append(db, event)
     except IntegrityError:
-        existing = await get_by_idempotency_key(db, owner_id, idempotency_key)
+        # Use a locking/current read after the unique-key race. Under MySQL
+        # REPEATABLE READ, the request's earlier consistent-read snapshot may
+        # not contain the competing transaction that just committed.
+        existing = await get_by_idempotency_key_current(db, owner_id, idempotency_key)
         if existing and _matches(existing, event_type=normalized_type,
             entity_type=normalized_entity_type, entity_id=normalized_entity_id,
             occurred_at=timestamp, node_id=node_id, session_id=session_id,
