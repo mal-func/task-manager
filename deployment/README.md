@@ -85,7 +85,7 @@ To use Vue, add this line to compose/.env before running the script:
 FRONTEND_BUILD_CONTEXT=../../front-end/vue
 ~~~
 
-Combine that setting with CDIS_BACKEND=fastapi to run Vue + FastAPI. The script builds and starts the stack, waits for /health, then runs the one-off migration and seed service. The local proxy is available at http://localhost:8080.
+Combine that setting with CDIS_BACKEND=fastapi to run Vue + FastAPI. The script runs the one-off migration and seed service first (which starts MySQL and waits for its health check), then builds and starts the application stack and waits for the API /health endpoint. The local proxy is available at http://localhost:8080.
 
 To stop the default stack:
 
