@@ -23,6 +23,14 @@ from app.models import MemoryNode, User
 async def test_tracking_producers_persist_to_canonical_domain_events_table():
     pytest.importorskip("app.domains.events.models")
     from app.domains.events.models import DomainEvent
+    from app.domains.events.event_types import EventType, TRACKING_EVENT_TYPES
+
+    expected_vocabulary = {
+        "session_inactivity_reviewed": EventType.SESSION_INACTIVITY_REVIEWED.value,
+        "focus_group_members_added": EventType.FOCUS_GROUP_MEMBERS_ADDED.value,
+        "focus_group_members_removed": EventType.FOCUS_GROUP_MEMBERS_REMOVED.value,
+    }
+    assert set(expected_vocabulary.values()).issubset(TRACKING_EVENT_TYPES)
 
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
