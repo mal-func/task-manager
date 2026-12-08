@@ -16,7 +16,7 @@ function primaryParentsOf(node: HierarchyNode, relationships: HierarchyRelations
     (edge.type === "contains" && edge.targetId === node.id),
   ).map((edge) => edge.type === "part of" ? edge.targetId : edge.sourceId));
   return [...parentIds].map((id) => nodes.find((item) => item.id === id))
-    .filter((parent): parent is HierarchyNode => Boolean(parent) && isPrimaryParentPair(node, parent));
+    .filter((parent): parent is HierarchyNode => parent !== undefined && isPrimaryParentPair(node, parent));
 }
 
 export function parentOf(node: HierarchyNode, relationships: HierarchyRelationship[], nodes: HierarchyNode[]): HierarchyNode | null {
@@ -33,7 +33,7 @@ export function childrenOf(parentId: string, relationships: HierarchyRelationshi
     (edge.type === "contains" && edge.sourceId === parentId),
   ).map((edge) => edge.type === "part of" ? edge.sourceId : edge.targetId));
   return [...ids].map((id) => nodes.find((node) => node.id === id))
-    .filter((child): child is HierarchyNode => Boolean(child) && parentOf(child, relationships, nodes)?.id === parent.id);
+    .filter((child): child is HierarchyNode => child !== undefined && parentOf(child, relationships, nodes)?.id === parent.id);
 }
 
 export function descendantsOf(parentId: string, relationships: HierarchyRelationship[], nodes: HierarchyNode[]): Set<string> {
