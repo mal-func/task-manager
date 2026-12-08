@@ -5,7 +5,7 @@ import { timelineApi } from "./api/timelineApi";
 import { TimelineView } from "./TimelineView";
 import "../tracking/planning-tracking.css";
 
-const isoDay = (date: Date) => date.toISOString().slice(0, 10);
+const isoDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
 
 export default function TimelinePage() {
   const [offset, setOffset] = useState(0);
@@ -13,10 +13,10 @@ export default function TimelinePage() {
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const range = useMemo(() => {
     const start = new Date();
-    start.setUTCHours(0, 0, 0, 0);
-    start.setUTCDate(start.getUTCDate() - start.getUTCDay() + offset * 7);
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - start.getDay() + offset * 7);
     const end = new Date(start);
-    end.setUTCDate(end.getUTCDate() + 7);
+    end.setDate(end.getDate() + 7);
     return { from: isoDay(start), to: isoDay(end) };
   }, [offset]);
 
