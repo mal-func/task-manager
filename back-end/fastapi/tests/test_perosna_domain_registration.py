@@ -6,7 +6,7 @@ from app.main import app
 
 
 def test_all_domain_routers_are_registered_under_api_v1():
-    paths = {route.path for route in app.routes}
+    paths = set(app.openapi()["paths"])
     expected = {
         "/api/v1/tracking/state",
         "/api/v1/planning/schedules",
@@ -41,4 +41,4 @@ def test_all_domain_models_are_registered_in_shared_metadata():
 
 def test_cors_allows_idempotency_key_for_browser_mutations():
     cors = next(middleware for middleware in app.user_middleware if middleware.cls is CORSMiddleware)
-    assert "Idempotency-Key" in cors.options["allow_headers"]
+    assert "Idempotency-Key" in cors.kwargs["allow_headers"]
