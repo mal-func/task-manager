@@ -50,22 +50,79 @@ function sessionDuration(session: EngagementRecord): string {
 
 function NetworkView({ nodes, graph, onOpen }: { nodes: HierarchyNode[]; graph: HierarchyGraph; onOpen: (node: HierarchyNode) => void }) {
   const [zoom, setZoom] = useState(1);
-  const columns = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(nodes.length))));
-  const width = Math.max(520, columns * 210 + 40);
-  const rows = Math.ceil(nodes.length / columns);
-  const height = Math.max(220, rows * 116 + 40);
-  const positions = nodes.map((node, index) => ({ node, x: 20 + (index % columns) * 210, y: 20 + Math.floor(index / columns) * 116 }));
+  const childCount = Math.max(0, nodes.length - 1);
+  const ringSize = 8;
+  const ringCount = childCount ? Math.ceil(childCount / ringSize) : 0;
+  const outerRadius = childCount ? 220 + (ringCount - 1) * 180 : 0;
+  const width = Math.max(560, outerRadius * 2 + 220);
+  const height = Math.max(440, outerRadius * 2 + 180);
+  const centerX = width / 2;
+  const centerY = height / 2;
+  const positions = nodes.map((node, index) => {
+    if (index === 0) return { node, x: centerX, y: centerY, isCenter: true };
+    const childIndex = index - 1;
+    const ring = Math.floor(childIndex / ringSize);
+    const count = Math.min(ringSize, childCount - ring * ringSize);
+    const slot = childIndex % ringSize;
+    const angle = -Math.PI / 2 + (slot / count) * Math.PI * 2;
+    const radius = 220 + ring * 180;
+    return {
+      node,
+      x: centerX + Math.cos(angle) * radius,
+      y: centerY + Math.sin(angle) * radius,
+      isCenter: false,
+    };
+  });
   const byId = new Map(positions.map((item) => [item.node.id, item]));
   const links = graph.relationships.filter((edge) => byId.has(edge.sourceId) && byId.has(edge.targetId));
-  return <div className="overflow-hidden rounded-xl border border-[#e8ece5] bg-white">
-    <div className="flex items-center justify-between border-b border-[#eef1eb] px-4 py-3"><span className="text-xs text-[#899187]">Connection view · {nodes.length} nodes</span><div className="flex gap-1"><button aria-label="Zoom out" onClick={() => setZoom((value) => Math.max(.65, value - .15))} className="rounded-md border border-[#e8ece5] p-2 text-[#6f7c6d]"><ZoomOut size={14}/></button><button aria-label="Zoom in" onClick={() => setZoom((value) => Math.min(1.6, value + .15))} className="rounded-md border border-[#e8ece5] p-2 text-[#6f7c6d]"><ZoomIn size={14}/></button><button onClick={() => setZoom(1)} className="rounded-md border border-[#e8ece5] px-2 text-[10px] text-[#6f7c6d]">Fit</button></div></div>
-    {nodes.length ? <div className="max-h-[620px] overflow-auto p-3"><div style={{ width: width * zoom, height: height * zoom }} className="relative"><div style={{ width, height, transform: `scale(${zoom})`, transformOrigin: "top left" }} className="absolute left-0 top-0">
-      <svg aria-hidden="true" width={width} height={height} className="absolute inset-0">{links.map((edge) => { const a = byId.get(edge.sourceId)!; const b = byId.get(edge.targetId)!; return <line key={edge.id} x1={a.x + 82} y1={a.y + 40} x2={b.x + 82} y2={b.y + 40} stroke="#d8e1d5" strokeWidth="2"/>; })}</svg>
-      {positions.map(({ node, x, y }) => <button key={node.id} onClick={() => onOpen(node)} style={{ left: x, top: y }} className="absolute flex h-[82px] w-[164px] flex-col justify-center rounded-xl border border-[#dfe7dc] bg-[#fbfcfa] px-3 text-left shadow-sm hover:border-[#a9bba6] hover:shadow-md">
-        <span className="text-[9px] font-bold uppercase tracking-wider text-[#899b85]">{node.type.replace("_", " ")}</span><strong className="mt-1 line-clamp-2 text-xs text-[#354137]">{node.title}</strong><span className="mt-1 text-[9px] text-[#98a094]">{graph.relationships.filter((edge) => edge.sourceId === node.id || edge.targetId === node.id).length} connections</span>
-      </button>)}
-    </div></div></div> : <p className="p-8 text-center text-sm text-[#92998f]">No connected items at this level yet.</p>}
-  </div>;
+
+  return <section role="group" aria-label="Node-centered hierarchy network" className="overflow-hidden rounded-xl border border-[#e8ece5] bg-white">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eef1eb] px-4 py-3">
+      <div>
+        <span className="block text-xs font-semibold text-[#536650]">Node-centered network</span>
+        <span className="mt-0.5 block text-[10px] text-[#899187]">{childCount} connected {childCount === 1 ? "item" : "items"} · center node stays in focus</span>
+      </div>
+      <div className="flex gap-1">
+        <button aria-label="Zoom out" onClick={() => setZoom((value) => Math.max(.65, value - .15))} className="rounded-md border border-[#e8ece5] p-2 text-[#6f7c6d]"><ZoomOut size={14}/></button>
+        <button aria-label="Zoom in" onClick={() => setZoom((value) => Math.min(1.6, value + .15))} className="rounded-md border border-[#e8ece5] p-2 text-[#6f7c6d]"><ZoomIn size={14}/></button>
+        <button onClick={() => setZoom(1)} className="rounded-md border border-[#e8ece5] px-2 text-[10px] text-[#6f7c6d]">Fit</button>
+      </div>
+    </div>
+    {nodes.length ? <div className="max-h-[620px] overflow-auto p-3">
+      <div style={{ width: width * zoom, height: height * zoom }} className="relative">
+        <div style={{ width, height, transform: `scale(${zoom})`, transformOrigin: "top left" }} className="absolute left-0 top-0">
+          <svg aria-hidden="true" width={width} height={height} className="absolute inset-0">
+            {Array.from({ length: ringCount }, (_, ring) => <circle key={`ring-${ring}`} cx={centerX} cy={centerY} r={220 + ring * 180} fill="none" stroke="#edf1eb" strokeDasharray="4 8" strokeWidth="1"/>)}
+            {links.map((edge) => {
+              const a = byId.get(edge.sourceId)!;
+              const b = byId.get(edge.targetId)!;
+              const hierarchy = ["part of", "contains"].includes(edge.type);
+              return <line key={edge.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={hierarchy ? "#cbd9c8" : "#8fa98b"} strokeWidth={hierarchy ? "2.5" : "1.8"} strokeDasharray={hierarchy ? undefined : "5 5"} opacity={hierarchy ? ".95" : ".8"}/>;
+            })}
+          </svg>
+          {positions.map(({ node, x, y, isCenter }) => {
+            const connections = graph.relationships.filter((edge) => edge.sourceId === node.id || edge.targetId === node.id).length;
+            return <button
+              key={node.id}
+              aria-label={`${node.title} ${isCenter ? "current node" : "open network"}`}
+              onClick={() => onOpen(node)}
+              style={{ left: x - 82, top: y - 41 }}
+              className={`absolute flex h-[82px] w-[164px] flex-col justify-center rounded-xl border px-3 text-left shadow-sm transition-all hover:shadow-md ${isCenter ? "border-[#506b59] bg-[#506b59] shadow-md hover:border-[#405b48]" : "border-[#dfe7dc] bg-[#fbfcfa] hover:border-[#a9bba6]"}`}
+            >
+              <span className={`text-[9px] font-bold uppercase tracking-wider ${isCenter ? "text-[#d9e5d7]" : "text-[#899b85]"}`}>{node.type.replace("_", " ")}</span>
+              <strong className={`mt-1 line-clamp-2 text-xs ${isCenter ? "text-white" : "text-[#354137]"}`}>{node.title}</strong>
+              <span className={`mt-1 text-[9px] ${isCenter ? "text-[#d9e5d7]" : "text-[#98a094]"}`}>{connections} connections</span>
+            </button>;
+          })}
+        </div>
+      </div>
+    </div> : <p className="p-8 text-center text-sm text-[#92998f]">No connected items at this level yet.</p>}
+    <div className="flex flex-wrap gap-4 border-t border-[#eef1eb] px-4 py-2.5 text-[10px] text-[#899187]">
+      <span className="inline-flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-sm bg-[#506b59]"/>Selected node</span>
+      <span className="inline-flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-sm border border-[#cbd9c8] bg-[#fbfcfa]"/>Connected items</span>
+      <span className="inline-flex items-center gap-2"><i className="h-px w-5 bg-[#8fa98b]"/>Cross-area relationships</span>
+    </div>
+  </section>;
 }
 
 function Chronology({ nodes, sessions, onOpen }: { nodes: HierarchyNode[]; sessions: EngagementRecord[]; onOpen: (node: HierarchyNode) => void }) {
@@ -129,7 +186,7 @@ export default function ExplorePage({ graph, initialNode = null, onCreate, onOpe
   const record = current && !["life_area", "subject", "pursuit", "project", "activity"].includes(current.type) ? current : null;
    const currentDescendants = current ? descendantsOf(current.id, graph.relationships, nodes) : new Set<string>();
   const networkNodes = current
-    ? (query.trim() ? scopedChildren : nodes.filter((node) => currentDescendants.has(node.id) && node.id !== current.id))
+    ? [current, ...(query.trim() ? scopedChildren : nodes.filter((node) => currentDescendants.has(node.id) && node.id !== current.id))]
     : [];
   const sessions = (current ? graph.sessions.filter((session) => session.nodeId && currentDescendants.has(session.nodeId)) : graph.sessions).filter(isSupportedEngagementRecord);
 
