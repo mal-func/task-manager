@@ -23,8 +23,11 @@ class EventType(StrEnum):
     SESSION_COMPLETED = "session_completed"
     SESSION_STOPPED = "session_stopped"
     SESSION_CORRECTED = "session_corrected"
+    SESSION_INACTIVITY_REVIEWED = "session_inactivity_reviewed"
     FOCUS_GROUP_CREATED = "focus_group_created"
     FOCUS_GROUP_CLOSED = "focus_group_closed"
+    FOCUS_GROUP_MEMBERS_ADDED = "focus_group_members_added"
+    FOCUS_GROUP_MEMBERS_REMOVED = "focus_group_members_removed"
     CONTEXT_RECORDED = "context_recorded"
     NEXT_STEP_UPDATED = "next_step_updated"
     RESOURCE_LINKED = "resource_linked"
@@ -36,6 +39,7 @@ TRACKING_EVENT_TYPES = frozenset({
     EventType.SESSION_STARTED.value, EventType.SESSION_PAUSED.value,
     EventType.SESSION_RESUMED.value, EventType.SESSION_MODE_CHANGED.value,
     EventType.SESSION_COMPLETED.value, EventType.SESSION_STOPPED.value,
-    EventType.SESSION_CORRECTED.value, EventType.FOCUS_GROUP_CREATED.value,
-    EventType.FOCUS_GROUP_CLOSED.value,
+    EventType.SESSION_CORRECTED.value, EventType.SESSION_INACTIVITY_REVIEWED.value,
+    EventType.FOCUS_GROUP_CREATED.value, EventType.FOCUS_GROUP_CLOSED.value,
+    EventType.FOCUS_GROUP_MEMBERS_ADDED.value, EventType.FOCUS_GROUP_MEMBERS_REMOVED.value,
 })
