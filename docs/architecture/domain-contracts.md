@@ -269,7 +269,7 @@ The legacy TimerState { active, paused[] } contract is insufficient for concurre
 
 ## 8. Integration release-candidate notes
 
-The coordinated implementation is assembled on `integration/perosna-release-candidate`. Alembic revision `0004_perosna_domains` creates the tracking, planning, recurrence, event and reminder tables without replacing legacy memory data. FastAPI registers all domain routers under `/api/v1`; browser CORS explicitly allows `Idempotency-Key`.
+The coordinated implementation is assembled on `integration/perosna-release-candidate`. Alembic revision `0004_perosna_domains` explicitly creates the tracking, planning, recurrence, event and reminder tables without replacing legacy memory data. Alembic keeps the historical `0001_initial` metadata isolated so it cannot create post-0003 tables before their dependencies. FastAPI registers all domain routers under `/api/v1`; browser CORS explicitly allows `Idempotency-Key`.
 
 Planning and recurrence state changes call the canonical `record_event` recorder before committing their owning transaction. Occurrence generation and overdue transitions are recorded in the same transaction as the occurrence changes. The event recorder uses a locking/current read after unique-key races so MySQL REPEATABLE READ can recover the committed event.
 
