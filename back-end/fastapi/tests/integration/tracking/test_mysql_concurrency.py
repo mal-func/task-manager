@@ -226,6 +226,7 @@ async def test_mysql_api_recovers_active_session_after_app_and_engine_restart():
     finally:
         if second_engine is not None:
             await second_engine.dispose()
+        await first_engine.dispose()
         # The database is a disposable CI service; remove only this test's rows
         # through the tracking service's owner-scoped data graph.
         cleanup_engine = create_async_engine(
