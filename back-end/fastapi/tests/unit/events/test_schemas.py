@@ -26,3 +26,19 @@ def test_event_create_rejects_unexpected_fields():
             "eventType": "node_created", "entityType": "node", "entityId": "node-1",
             "occurredAt": "2026-12-07T09:30:00Z", "ownerId": "spoofed-user",
         })
+
+
+def test_tracking_event_vocabulary_includes_inactivity_and_group_membership():
+    from app.domains.events.event_types import EventType, TRACKING_EVENT_TYPES
+
+    expected = {
+        "session_inactivity_reviewed",
+        "focus_group_members_added",
+        "focus_group_members_removed",
+    }
+    assert expected <= TRACKING_EVENT_TYPES
+    assert {value.value for value in (
+        EventType.SESSION_INACTIVITY_REVIEWED,
+        EventType.FOCUS_GROUP_MEMBERS_ADDED,
+        EventType.FOCUS_GROUP_MEMBERS_REMOVED,
+    )} == expected
