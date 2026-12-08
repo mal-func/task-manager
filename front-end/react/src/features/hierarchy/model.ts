@@ -4,35 +4,51 @@ const PARENT_TYPES = new Set(["part of", "contains"]);
 export const SECOND_LEVEL_TYPES = new Set(["activity", "subject", "pursuit"]);
 export const ACTION_TYPES = new Set(["action", "task"]);
 
+function isPrimaryParentPair(child: HierarchyNode, parent: HierarchyNode): boolean {
+  if (SECOND_LEVEL_TYPES.has(child.type)) return parent.type === "life_area";
+  if (ACTION_TYPES.has(child.type)) return parent.type === "activity";
+  return false;
+}
+
 export function parentOf(node: HierarchyNode, relationships: HierarchyRelationship[], nodes: HierarchyNode[]): HierarchyNode | null {
-  const edge = relationships.find((item) =>
-    (item.type === "part of" && item.sourceId === node.id) ||
-    (item.type === "contains" && item.targetId === node.id),
-  );
-  if (!edge) return null;
-  const parentId = edge.type === "part of" ? edge.targetId : edge.sourceId;
-  return nodes.find((item) => item.id === parentId) ?? null;
+  for (const edge of relationships) {
+    const isParentEdge = (edge.type === "part of" && edge.sourceId === node.id) ||
+      (edge.type === "contains" && edge.targetId === node.id);
+    if (!isParentEdge) continue;
+    const parentId = edge.type === "part of" ? edge.targetId : edge.sourceId;
+    const parent = nodes.find((item) => item.id === parentId);
+    if (parent && isPrimaryParentPair(node, parent)) return parent;
+  }
+  return null;
 }
 
 export function childrenOf(parentId: string, relationships: HierarchyRelationship[], nodes: HierarchyNode[]): HierarchyNode[] {
+  const parent = nodes.find((node) => node.id === parentId);
+  if (!parent) return [];
   const ids = relationships.filter((edge) =>
     (edge.type === "part of" && edge.targetId === parentId) ||
     (edge.type === "contains" && edge.sourceId === parentId),
   ).map((edge) => edge.type === "part of" ? edge.sourceId : edge.targetId);
-  return ids.map((id) => nodes.find((node) => node.id === id)).filter((node): node is HierarchyNode => Boolean(node));
+  return ids.map((id) => nodes.find((node) => node.id === id))
+    .filter((child): child is HierarchyNode => Boolean(child) && isPrimaryParentPair(child, parent));
 }
 
-export function descendantsOf(parentId: string, relationships: HierarchyRelationship[]): Set<string> {
+export function descendantsOf(parentId: string, relationships: HierarchyRelationship[], nodes: HierarchyNode[]): Set<string> {
   const found = new Set([parentId]);
   let changed = true;
   while (changed) {
     changed = false;
     for (const edge of relationships) {
       if (!PARENT_TYPES.has(edge.type)) continue;
-      const child = edge.type === "part of" && found.has(edge.targetId)
-        ? edge.sourceId
-        : edge.type === "contains" && found.has(edge.sourceId) ? edge.targetId : null;
-      if (child && !found.has(child)) { found.add(child); changed = true; }
+      const parentIdForEdge = edge.type === "part of" ? edge.targetId : edge.sourceId;
+      const childId = edge.type === "part of" ? edge.sourceId : edge.targetId;
+      if (!found.has(parentIdForEdge) || found.has(childId)) continue;
+      const parent = nodes.find((node) => node.id === parentIdForEdge);
+      const child = nodes.find((node) => node.id === childId);
+      if (parent && child && isPrimaryParentPair(child, parent)) {
+        found.add(childId);
+        changed = true;
+      }
     }
   }
   return found;
@@ -86,7 +102,7 @@ export function latestEngagements(graph: HierarchyGraph): HierarchyNode[] {
 export function searchNodes(graph: HierarchyGraph, query: string, scopeId?: string): HierarchyNode[] {
   const term = query.trim().toLocaleLowerCase();
   if (!term) return [];
-  const allowed = scopeId ? descendantsOf(scopeId, graph.relationships) : null;
+  const allowed = scopeId ? descendantsOf(scopeId, graph.relationships, graph.nodes) : null;
   return graph.nodes.filter((node) => {
     if (allowed && !allowed.has(node.id)) return false;
     const searchable = [node.title, node.description ?? "", node.type, String(node.properties.category ?? "")].join(" ").toLocaleLowerCase();
