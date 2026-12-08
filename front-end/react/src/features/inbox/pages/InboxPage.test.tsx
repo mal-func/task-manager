@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import InboxPage from "./InboxPage";
 import type { HierarchyGraph } from "@/features/hierarchy/types";
@@ -37,7 +37,7 @@ describe("InboxPage", () => {
     expect(activitySelect.querySelector('option[value="area"]')).toBeInTheDocument();
     expect(activitySelect.querySelector('option[value="subject"]')).not.toBeInTheDocument();
     fireEvent.change(activitySelect, { target: { value: "area" } });
-    fireEvent.click(screen.getAllByRole("button", { name: /Place item/ })[0]);
+    fireEvent.click(within(activitySelect.closest("article") as HTMLElement).getByRole("button", { name: /Place item/ }));
     expect(onAssign).toHaveBeenCalledWith(hierarchyGraph.nodes[2], hierarchyGraph.nodes[0]);
     const taskSelect = screen.getByRole("combobox", { name: "Choose a place for Annotate" });
     expect(taskSelect.querySelectorAll("option")).toHaveLength(2);
