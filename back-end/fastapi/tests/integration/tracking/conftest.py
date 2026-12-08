@@ -50,7 +50,19 @@ def tracking_event_recorder(monkeypatch):
 
         async def capture_canonical_event(db, **values):
             event = await canonical_record_event(db, **values)
-            recorded_events.append(event)
+            # Capture a detached value snapshot: service commits expire ORM
+            # instances by default, and tests inspect the event audit afterward.
+            recorded_events.append(SimpleNamespace(
+                id=event.id,
+                owner_id=event.owner_id,
+                event_type=event.event_type,
+                entity_type=event.entity_type,
+                entity_id=event.entity_id,
+                session_id=event.session_id,
+                occurred_at=event.occurred_at,
+                metadata_json=event.metadata_json,
+                idempotency_key=event.idempotency_key,
+            ))
             return event
 
         monkeypatch.setattr(recorder_module, "record_event", capture_canonical_event)
