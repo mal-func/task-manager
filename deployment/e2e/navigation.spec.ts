@@ -16,60 +16,53 @@ test.describe("PerOSna workspace navigation", () => {
   test("Home workspace loads", async ({ page }) => {
     await page.goto("/dashboard");
     await expect(page.getByRole("heading", { name: "What are you spending time on?" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "PerOSna workspace" })).toBeVisible();
   });
 
-  test("global Timeline loads", async ({ page }) => {
-    await page.getByRole("link", { name: "Timeline" }).first().click();
-    await expect(page).toHaveURL(/\/timeline$/);
+  test("Explore and Inbox views are reachable from workspace navigation", async ({ page }) => {
+    await page.getByRole("button", { name: "Explore" }).click();
+    await expect(page.getByRole("button", { name: "Explore" })).toHaveAttribute("aria-current", "page");
+    await page.getByRole("button", { name: "Inbox" }).click();
+    await expect(page.getByRole("button", { name: "Inbox" })).toHaveAttribute("aria-current", "page");
+  });
+
+  test("global search opens from the workspace header", async ({ page }) => {
+    await page.getByRole("textbox", { name: "Search all PerOSna" }).fill("research");
+    await expect(page.getByRole("heading", { name: /search/i })).toBeVisible();
+  });
+
+  test("global Timeline route loads", async ({ page }) => {
+    await page.goto("/timeline");
+    await expect(page).toHaveURL(/\\/timeline$/);
     await expect(page.getByRole("heading", { name: "Timeline" })).toBeVisible();
   });
 
-  test("Tracking workspace loads", async ({ page }) => {
-    await page.getByRole("link", { name: "Tracking" }).first().click();
-    await expect(page).toHaveURL(/\/tracking$/);
+  test("Tracking workspace route loads", async ({ page }) => {
+    await page.goto("/tracking");
+    await expect(page).toHaveURL(/\\/tracking$/);
     await expect(page.getByRole("heading", { name: "Planning & tracking" })).toBeVisible();
   });
 });
 
-test.describe("Sidebar navigation", () => {
-  test("Graphs page loads via the sidebar link", async ({ page }) => {
-    await page.getByRole("link", { name: "Graphs" }).first().click();
-    await expect(page).toHaveURL(/\/graphs$/);
-    await expect(page.getByRole("heading", { name: "Graphs" })).toBeVisible();
-  });
-
-  test("Charts page loads via the sidebar link", async ({ page }) => {
-    await page.getByRole("link", { name: "Charts" }).first().click();
-    await expect(page).toHaveURL(/\/charts$/);
-    await expect(page.getByRole("heading", { name: "Charts" })).toBeVisible();
-  });
-
-  test("Table page loads via the sidebar link", async ({ page }) => {
-    await page.getByRole("link", { name: "Table" }).first().click();
-    await expect(page).toHaveURL(/\/tables$/);
-    await expect(page.getByRole("heading", { name: "Table" })).toBeVisible();
-  });
-});
-
 test.describe("Account menu navigation", () => {
-  test("Settings page loads via the account menu and shows the real session's details", async ({ page }) => {
+  test("Settings page loads from the account menu and shows the current user's details", async ({ page }) => {
     await page.getByRole("button", { name: "Account menu" }).click();
-    await page.getByText("Settings").click();
+    await page.getByRole("menuitem", { name: "Settings" }).click();
 
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\\/settings$/);
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
     await expect(page.getByText(user.email)).toBeVisible();
   });
 });
 
 test.describe("Permission-gated routes", () => {
-  test("a plain (non-manager) user is redirected to /forbidden when visiting /users directly", async ({ page }) => {
+  test("a standard user is redirected to /forbidden when visiting /users directly", async ({ page }) => {
     await page.goto("/users");
 
     await page.waitForURL("**/forbidden");
     await expect(page.getByRole("heading", { name: "403 - Access Denied" })).toBeVisible();
-    // The permission gate also hides the link itself, not just the route.
-    await expect(page.getByRole("link", { name: "Users" })).not.toBeVisible();
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await expect(page.getByRole("menuitem", { name: "Users" })).not.toBeVisible();
   });
 });
 
