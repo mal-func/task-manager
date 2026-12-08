@@ -40,7 +40,7 @@ if [ -f .env.production ]; then
   DEFAULT_BACKEND_STACK="$(sed -n 's/^BACKEND_STACK=//p' .env.production | tail -n 1)"
 fi
 FRONTEND_STACK="${3:-${DEFAULT_FRONTEND_STACK:-react}}"
-BACKEND_STACK="${4:-${DEFAULT_BACKEND_STACK:-express}}"
+BACKEND_STACK="${4:-${DEFAULT_BACKEND_STACK:-fastapi}}"
 
 case "$FRONTEND_STACK" in
   react) ;;
