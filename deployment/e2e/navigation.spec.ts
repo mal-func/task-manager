@@ -12,6 +12,25 @@ test.beforeEach(async ({ page }) => {
   await loginAs(page, user);
 });
 
+test.describe("PerOSna workspace navigation", () => {
+  test("Home workspace loads", async ({ page }) => {
+    await page.goto("/dashboard");
+    await expect(page.getByRole("heading", { name: "What are you spending time on?" })).toBeVisible();
+  });
+
+  test("global Timeline loads", async ({ page }) => {
+    await page.getByRole("link", { name: "Timeline" }).first().click();
+    await expect(page).toHaveURL(/\\/timeline$/);
+    await expect(page.getByRole("heading", { name: "Timeline" })).toBeVisible();
+  });
+
+  test("Tracking workspace loads", async ({ page }) => {
+    await page.getByRole("link", { name: "Tracking" }).first().click();
+    await expect(page).toHaveURL(/\\/tracking$/);
+    await expect(page.getByRole("heading", { name: "Planning & tracking" })).toBeVisible();
+  });
+});
+
 test.describe("Sidebar navigation", () => {
   test("Graphs page loads via the sidebar link", async ({ page }) => {
     await page.getByRole("link", { name: "Graphs" }).first().click();
