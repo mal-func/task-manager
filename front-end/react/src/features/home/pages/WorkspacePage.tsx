@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { ApiError } from "@/api";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { useAuth } from "@/auth";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Compass, Home, Inbox, Search, X } from "lucide-react";
 import HomePage from "./HomePage";
@@ -46,7 +45,6 @@ export default function WorkspacePage() {
   const client = useQueryClient();
   const [view, setView] = useState<WorkspaceView>("home");
   const [globalQuery, setGlobalQuery] = useState("");
-  const [accountOpen, setAccountOpen] = useState(false);
   const [createState, setCreateState] = useState<{ type: CreateType; parent?: HierarchyNode } | null>(null);
   const [initialNode, setInitialNode] = useState<HierarchyNode | null>(null);
   const graph = query.data;
@@ -90,7 +88,7 @@ export default function WorkspacePage() {
     <header className="sticky top-16 z-20 border-b border-[#e9ece6] bg-white/95 px-5 py-3 backdrop-blur sm:px-8">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
         <nav aria-label="PerOSna workspace" className="flex items-center gap-1 rounded-lg bg-[#f3f5f1] p-1">{nav.map(({ id, label, icon: Icon }) => <button key={id} onClick={() => { setView(id); setInitialNode(null); if (searchParams.has("nodeId")) setSearchParams({}); }} aria-current={activeView === id ? "page" : undefined} className={`inline-flex h-8 items-center gap-2 rounded-md px-3 text-xs ${activeView === id ? "bg-white font-semibold text-[#4f654f] shadow-sm" : "text-[#899187] hover:text-[#4f654f]"}`}><Icon size={14}/>{label}</button>)}</nav>
-        <div className="ml-auto flex items-center gap-2"><label className="flex h-9 w-[min(42vw,290px)] items-center gap-2 rounded-lg border border-[#e9ece6] px-3 text-[#92998f]"><Search size={14}/><input value={globalQuery} onFocus={() => { setView("search"); if (searchParams.has("nodeId")) setSearchParams({}); }} onChange={(event) => { setGlobalQuery(event.target.value); setView("search"); if (searchParams.has("nodeId")) setSearchParams({}); }} placeholder="Search anything…" aria-label="Search all PerOSna" className="w-full bg-transparent text-xs text-[#354137] outline-none"/></label><button onClick={() => setCreateState({ type: "activity" })} className="h-9 rounded-lg bg-[#506b59] px-3 text-xs font-semibold text-white">+ Quick add</button><div className="relative"><button type="button" aria-label="Account menu" aria-expanded={accountOpen} onClick={() => setAccountOpen((open) => !open)} className="flex h-9 items-center gap-2 rounded-lg border border-[#e9ece6] bg-white px-3 text-xs font-semibold text-[#506b59]"><span className="grid h-6 w-6 place-items-center rounded-full bg-[#edf2eb] text-[10px]">{(user?.name ?? "U").trim().charAt(0).toUpperCase()}</span><span className="hidden max-w-32 truncate sm:inline">{user?.name ?? "Account"}</span></button>{accountOpen && <div role="menu" aria-label="Account" className="absolute right-0 top-11 z-50 min-w-48 rounded-xl border border-[#e9ece6] bg-white p-1.5 shadow-xl"><div className="border-b border-[#edf0ea] px-3 py-2"><p className="text-xs font-semibold text-[#354137]">{user?.name}</p><p className="mt-0.5 text-[11px] text-[#899187]">{user?.email}</p></div><Link role="menuitem" to="/settings" onClick={() => setAccountOpen(false)} className="block rounded-lg px-3 py-2 text-xs text-[#52604f] hover:bg-[#f3f5f1]">Settings</Link>{user?.permissions.includes("users:read") && <Link role="menuitem" to="/users" onClick={() => setAccountOpen(false)} className="block rounded-lg px-3 py-2 text-xs text-[#52604f] hover:bg-[#f3f5f1]">Users</Link>}<button role="menuitem" onClick={async () => { setAccountOpen(false); await logout(); navigate("/login", { replace: true }); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs text-[#9b4545] hover:bg-[#fbf1ef]">Log out</button></div>}</div></div>
+        <div className="ml-auto flex items-center gap-2"><label className="flex h-9 w-[min(42vw,290px)] items-center gap-2 rounded-lg border border-[#e9ece6] px-3 text-[#92998f]"><Search size={14}/><input value={globalQuery} onFocus={() => { setView("search"); if (searchParams.has("nodeId")) setSearchParams({}); }} onChange={(event) => { setGlobalQuery(event.target.value); setView("search"); if (searchParams.has("nodeId")) setSearchParams({}); }} placeholder="Search anything…" aria-label="Search all PerOSna" className="w-full bg-transparent text-xs text-[#354137] outline-none"/></label><button onClick={() => setCreateState({ type: "activity" })} className="h-9 rounded-lg bg-[#506b59] px-3 text-xs font-semibold text-white">+ Quick add</button></div>
       </div>
     </header>
     {activeView === "home" && <HomePage graph={graph} onExplore={(node) => { setInitialNode(node ?? null); setView("explore"); }} onCreate={(type, parent) => setCreateState({ type, parent })}/>}
