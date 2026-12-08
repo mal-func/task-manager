@@ -40,10 +40,10 @@ async def test_actual_timeline_keeps_concurrent_sessions_overlapping_and_derives
                 mode="background", started_at=at(9, 30), ended_at=at(10, 30)),
             UserTrackingState(user_id=owner_id, tracking_started_at=at(8), revision=0),
         ])
-        await db.commit()
         await record_event(db, owner_id=owner_id, event_type="session_started",
             entity_type="session", entity_id=session_ids[0], session_id=session_ids[0],
             node_id=node_ids[0], occurred_at=at(9), idempotency_key="timeline-start-1")
+        await db.commit()
         result = await reconstruct_actual_timeline(db, owner_id, at(8), at(12), as_of=at(12), timezone_name="Asia/Kolkata")
         assert result["timezone"] == "Asia/Kolkata"
         assert [event["eventType"] for event in result["events"]] == ["session_started"]
