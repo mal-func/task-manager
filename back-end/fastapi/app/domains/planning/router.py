@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.database import get_db
 from app.dependencies import get_current_user, require_csrf
+from app.domains.events.recorder import record_event
 from app.domains.planning.models import PlanningSchedule
 from app.domains.planning.schemas import ScheduleCreate, SchedulePatch
 from app.domains.planning.service import (
@@ -131,6 +132,17 @@ async def create_schedule(
         created_at=now, updated_at=now,
     )
     db.add(item)
+    await record_event(
+        db,
+        owner_id=user.id,
+        event_type="availability_created" if item.schedule_kind == "availability" else "scheduled",
+        entity_type="planning_schedule",
+        entity_id=item.id,
+        node_id=item.node_id,
+        occurred_at=now,
+        metadata={"scheduleKind": item.schedule_kind},
+        idempotency_key=f"planning:schedule:create:{item.id}",
+    )
     try:
         await db.commit()
     except IntegrityError:
@@ -171,6 +183,24 @@ async def update_schedule(
     if "status" in changes:
         item.status = changes["status"]
     item.updated_at = utc_now()
+    event_type = (
+        "availability_updated" if item.schedule_kind == "availability"
+        else "deadline_changed" if "deadline_at" in changes
+        else "rescheduled" if set(changes).intersection({
+            "planned_start_at", "planned_end_at", "planned_start_date", "planned_end_date"
+        })
+        else "schedule_updated"
+    )
+    await record_event(
+        db,
+        owner_id=user.id,
+        event_type=event_type,
+        entity_type="planning_schedule",
+        entity_id=item.id,
+        node_id=item.node_id,
+        occurred_at=item.updated_at,
+        metadata={"changedFields": sorted(changes), "status": item.status},
+    )
     await db.commit()
     await db.refresh(item)
     return success({"schedule": schedule_data(item)})
@@ -190,6 +220,16 @@ async def delete_schedule(
         raise HTTPException(404, detail=("NOT_FOUND", "Planning schedule not found."))
     item.status = "cancelled"
     item.updated_at = utc_now()
+    await record_event(
+        db,
+        owner_id=user.id,
+        event_type="availability_cancelled" if item.schedule_kind == "availability" else "schedule_cancelled",
+        entity_type="planning_schedule",
+        entity_id=item.id,
+        node_id=item.node_id,
+        occurred_at=item.updated_at,
+        metadata={"scheduleKind": item.schedule_kind},
+    )
     await db.commit()
     return success({"deleted": True, "id": schedule_id})
 
