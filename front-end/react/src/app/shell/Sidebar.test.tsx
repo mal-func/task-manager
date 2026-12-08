@@ -29,6 +29,8 @@ describe("Sidebar", () => {
     renderSidebar();
 
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/dashboard");
+    expect(screen.getByRole("link", { name: "Timeline" })).toHaveAttribute("href", "/timeline");
+    expect(screen.getByRole("link", { name: "Tracking" })).toHaveAttribute("href", "/tracking");
   });
 
   it("also renders a second copy of every item in the mobile drawer once it's open", async () => {
