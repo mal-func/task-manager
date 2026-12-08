@@ -19,7 +19,7 @@ const graph: HierarchyGraph = {
 describe("hierarchy model", () => {
   it("resolves direct children and descendant membership through part-of edges", () => {
     expect(childrenOf("area", graph.relationships, graph.nodes).map((node) => node.id)).toEqual(["subject"]);
-    expect([...descendantsOf("area", graph.relationships)]).toEqual(["area", "subject", "activity"]);
+    expect([...descendantsOf("area", graph.relationships, graph.nodes)]).toEqual(["area", "subject", "activity"]);
   });
 
   it("keeps Activities, Subjects and Pursuits as peers under Life Areas", () => {
