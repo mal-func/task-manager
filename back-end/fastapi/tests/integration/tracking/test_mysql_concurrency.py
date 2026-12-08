@@ -168,7 +168,7 @@ async def test_mysql_api_recovers_active_session_after_app_and_engine_restart():
         pool_size=5,
     )
     owner_id = str(uuid4())
-    started_at = datetime.now(timezone.utc) - timedelta(minutes=7)
+    started_at = datetime.now(timezone.utc) - timedelta(minutes=8)
     session_id = None
     second_engine = None
     try:
