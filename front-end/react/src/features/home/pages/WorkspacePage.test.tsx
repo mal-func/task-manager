@@ -3,16 +3,29 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import WorkspacePage from "./WorkspacePage";
+import { AuthContext, type AuthContextValue } from "@/auth/context";
 import { useHierarchy } from "@/features/hierarchy/useHierarchy";
 
 vi.mock("@/features/hierarchy/useHierarchy", () => ({ useHierarchy: vi.fn() }));
-vi.mock("@/auth", () => ({ useAuth: () => ({ user: { name: "Test User", email: "test@example.com", permissions: [] }, logout: vi.fn() }) }));
 
 const mockedUseHierarchy = vi.mocked(useHierarchy);
 
 function renderWorkspace() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<MemoryRouter><QueryClientProvider client={client}><WorkspacePage/></QueryClientProvider></MemoryRouter>);
+  const auth = {
+    user: { id: "test-user", name: "Test User", email: "test@example.com", roles: [], permissions: [] },
+    isAuthenticated: true,
+    loading: false,
+    login: vi.fn().mockResolvedValue(undefined),
+    logout: vi.fn().mockResolvedValue(undefined),
+  } as unknown as AuthContextValue;
+  return render(
+    <MemoryRouter>
+      <AuthContext.Provider value={auth}>
+        <QueryClientProvider client={client}><WorkspacePage/></QueryClientProvider>
+      </AuthContext.Provider>
+    </MemoryRouter>,
+  );
 }
 
 describe("WorkspacePage request states", () => {
