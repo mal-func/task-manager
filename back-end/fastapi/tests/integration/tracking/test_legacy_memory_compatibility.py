@@ -65,6 +65,14 @@ async def test_legacy_memory_session_reads_exclude_tracking_owned_rows():
         graph = payload(await memory.get_graph(user=user, db=db))
         assert [item["id"] for item in graph["sessions"]] == [legacy_id]
 
+        with pytest.raises(HTTPException) as delete_exc:
+            await memory.delete_node(node_id=node_id, user=user, db=db)
+        assert delete_exc.value.status_code == 409
+        persisted_node = await db.get(MemoryNode, node_id)
+        assert persisted_node is not None
+        persisted_tracking = await db.get(MemorySession, tracking_id)
+        assert persisted_tracking.node_id == node_id
+
         with pytest.raises(HTTPException) as exc:
             await memory.update_session(
                 session_id=tracking_id,
