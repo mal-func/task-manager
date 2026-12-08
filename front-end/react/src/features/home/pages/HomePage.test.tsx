@@ -37,9 +37,9 @@ describe("HomePage tracking projection", () => {
   it("uses only authoritative gross durations or current-state elapsed time for ongoing sessions", () => {
     render(<HomePage graph={graph} onExplore={() => undefined} onCreate={() => undefined}/>);
     const history = screen.getByText("Latest engagement").parentElement?.nextElementSibling as HTMLElement;
-    expect(within(history).getByText("10m gross tracked")).toBeInTheDocument();
-    expect(within(history).getByText("2m gross tracked")).toBeInTheDocument();
-    expect(within(history).getByText("3m gross tracked")).toBeInTheDocument();
+    expect(within(history).getByText("10m gross tracked · 2m in current Focus state")).toBeInTheDocument();
+    expect(within(history).getByText("15m gross tracked · 3m in current Background state")).toBeInTheDocument();
+    expect(within(history).getByText("5m gross tracked")).toBeInTheDocument();
     expect(within(history).getByText("30m gross tracked")).toBeInTheDocument();
   });
 
@@ -47,7 +47,7 @@ describe("HomePage tracking projection", () => {
     const withoutGross = { ...graph, sessions: graph.sessions.map((session) => session.id === "focus" ? { ...session, grossTrackedSeconds: undefined } : session) };
     render(<HomePage graph={withoutGross} onExplore={() => undefined} onCreate={() => undefined}/>);
     const history = screen.getByText("Latest engagement").parentElement?.nextElementSibling as HTMLElement;
-    expect(within(history).getByText("2m in current state")).toBeInTheDocument();
+    expect(within(history).getByText("2m in current Focus state")).toBeInTheDocument();
   });
 
   it("does not show inert completed legacy projections as active or include them in Life Area usage", () => {
