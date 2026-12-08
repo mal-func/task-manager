@@ -29,7 +29,7 @@ export default function AppShell() {
             {accountOpen && <div role="menu" aria-label="Account" className="absolute right-0 top-11 z-50 min-w-48 rounded-xl border border-[#e9ece6] bg-white p-1.5 shadow-xl">
               <div className="border-b border-[#edf0ea] px-3 py-2"><p className="text-xs font-semibold text-[#354137]">{user?.name}</p><p className="mt-0.5 text-[11px] text-[#899187]">{user?.email}</p></div>
               <Link role="menuitem" to="/settings" onClick={() => setAccountOpen(false)} className="block rounded-lg px-3 py-2 text-xs text-[#52604f] hover:bg-[#f3f5f1]">Settings</Link>
-              {user?.permissions.includes("roles:manage") && <Link role="menuitem" to="/users" onClick={() => setAccountOpen(false)} className="block rounded-lg px-3 py-2 text-xs text-[#52604f] hover:bg-[#f3f5f1]">Users</Link>}
+              {user?.permissions.includes("users:read") && <Link role="menuitem" to="/users" onClick={() => setAccountOpen(false)} className="block rounded-lg px-3 py-2 text-xs text-[#52604f] hover:bg-[#f3f5f1]">Users</Link>}
               <button role="menuitem" onClick={async () => { setAccountOpen(false); await logout(); navigate("/login", { replace: true }); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs text-[#9b4545] hover:bg-[#fbf1ef]">Log out</button>
             </div>}
           </div>
