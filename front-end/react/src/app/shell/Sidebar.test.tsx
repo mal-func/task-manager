@@ -28,7 +28,7 @@ describe("Sidebar", () => {
   it("renders every configured navigation item in the always-mounted desktop panel", () => {
     renderSidebar();
 
-    expect(screen.getByRole("link", { name: "Memory" })).toHaveAttribute("href", "/dashboard");
+    expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/dashboard");
   });
 
   it("also renders a second copy of every item in the mobile drawer once it's open", async () => {

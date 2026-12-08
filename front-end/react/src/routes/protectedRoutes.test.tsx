@@ -9,8 +9,8 @@ import type { AuthContextValue } from "@/auth/context/AuthContext";
 import type { User } from "@/auth/types";
 import { ThemeProvider } from "@/app/shell/theme";
 
-vi.mock("@/features/dashboard/api/memoryApi", () => ({
-  memoryApi: {
+vi.mock("@/features/hierarchy/hierarchyApi", () => ({
+  hierarchyApi: {
     getGraph: vi.fn().mockResolvedValue({ nodes: [], relationships: [], sessions: [] }),
   },
 }));
@@ -48,11 +48,7 @@ function renderAt(path: string, user: User | null) {
     { initialEntries: [path] },
   );
 
-  return render(
-    <Wrapper>
-      <RouterProvider router={router} />
-    </Wrapper>,
-  );
+  return render(<Wrapper><RouterProvider router={router} /></Wrapper>);
 }
 
 const plainUser: User = { id: "u1", name: "Test", email: "t@example.com", roles: ["user"], permissions: [] };
@@ -64,7 +60,7 @@ describe("protectedRoutes", () => {
     expect(await screen.findByText("Login Page")).toBeInTheDocument();
   });
 
-  it("lets any authenticated user reach the memory workspace without a permission requirement", async () => {
+  it("lets any authenticated user reach the PerOSna Home workspace without an extra permission requirement", async () => {
     renderAt("/dashboard", plainUser);
     expect(await screen.findByRole("heading", { name: "What are you spending time on?" })).toBeInTheDocument();
   });

@@ -8,7 +8,7 @@ import { ThemeProvider } from "./theme/ThemeProvider";
 
 import Navbar from "./Navbar";
 
-function renderNavbar(onMenuClick = vi.fn()) {
+function renderNavbar(onMenuClick = vi.fn(), initialEntry = "/") {
   const value: AuthContextValue = {
     user: null,
     isAuthenticated: false,
@@ -18,7 +18,7 @@ function renderNavbar(onMenuClick = vi.fn()) {
   };
 
   const utils = render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <AuthContext.Provider value={value}>
         <ThemeProvider>
           <Navbar onMenuClick={onMenuClick} />
@@ -46,6 +46,11 @@ describe("Navbar", () => {
     expect(screen.getByRole("searchbox", { name: "Search navigation" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Notifications" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Switch to light theme" })).toBeInTheDocument();
+  });
+
+  it("uses the workspace search instead of duplicating shell navigation search on Home", () => {
+    renderNavbar(vi.fn(), "/dashboard");
+    expect(screen.queryByRole("searchbox", { name: "Search navigation" })).not.toBeInTheDocument();
   });
 
   it("toggling the theme button flips its own accessible label", async () => {
