@@ -24,11 +24,13 @@ Router: app.domains.planning.router.router (prefix /planning).
 - POST /planning/schedules — create a schedule.
 - PATCH /planning/schedules/{id} — update a schedule; validates the resulting full schedule.
 - DELETE /planning/schedules/{id} — cancel a schedule while retaining its historical row.
-- GET /planning/calendar?from=&to=&scopeNodeId=&includeUnscheduled= — range-filtered schedules for the selected node and all primary descendants, plus user-level availability windows; optionally includes unscheduled nodes.
+- GET /planning/calendar?from=&to=&scopeNodeId=&includeUnscheduled= — range-filtered v1 schedules for the selected node and all primary descendants; optionally includes unscheduled nodes. The implementation additionally returns null-node availability windows as a proposed extension pending product approval, not part of the v1 acceptance baseline.
 
-A period is a planned commitment window attached to a node; a time_block is an exact timed commitment; a deadline is an independent deadline and is not treated as a planned end. availability is a distinct user-level available window with nodeId: null; it requires both start and end as either date-only boundaries or offset-aware instants. Availability is not a commitment, is not attached to a life-area/activity node, and never starts or changes tracking. V1 supports explicit one-off availability windows; recurring availability rules are not part of this API. Multiple schedule rows per node are supported. Date-only boundaries remain SQL DATE values and are never coerced to midnight UTC.
+A period is a planned commitment window attached to a node; a time_block is an exact timed commitment; a deadline is an independent deadline and is not treated as a planned end. Multiple schedule rows per node are supported. Date-only boundaries remain SQL DATE values and are never coerced to midnight UTC.
 
-Schedulable node types are life_area, activity, subject, pursuit, action, and task. The current hierarchy contract calls the final-level peers action/task; both are accepted. scopeNodeId includes the selected node and its transitive primary descendants. Primary edges are part of from child (source) to parent (target), or the inverse contains from parent (source) to child (target). Cross-links such as related to are never traversed. User-level availability windows remain visible in a scoped calendar because they apply across the user's hierarchy.
+**Proposed extension, pending product approval:** `availability` is a user-level window with `nodeId: null`, both start and end required as either date-only values or offset-aware instants, and no deadline or target duration. It is not a commitment and never starts or changes tracking. The current implementation supports one-off availability only. This is not in the v1 acceptance baseline.
+
+Schedulable node types are life_area, activity, subject, pursuit, action, and task. The current hierarchy contract calls the final-level peers action/task; both are accepted. scopeNodeId includes the selected node and its transitive primary descendants. Primary edges are part of from child (source) to parent (target), or the inverse contains from parent (source) to child (target). Cross-links such as related to are never traversed. The PR #8 planning calendar currently includes availability in scoped results. PR #9 planned timeline currently excludes null-node availability because its scoped schedule query applies `nodeId IN scopeIds`. If product approves availability, the timeline must use the same scoped inclusion rule; until then, availability is an implementation extension outside v1 acceptance.
 
 ## Creation idempotency
 
@@ -60,6 +62,8 @@ The reminders domain must not generate recurrence.
 - Use the reminder's own idempotency/delivery key for delivery retries. Occurrence generation idempotency does not replace delivery idempotency.
 
 ## Timeline consumer contract
+
+The intended scoped-availability policy is conditional on product approval: if enabled, both `/planning/calendar` and `/timeline/planned` must include user-level null-node availability in a scoped result. Current PR #8 and PR #9 implementations do not yet agree (calendar includes; planned timeline excludes).
 
 Timeline is a read model and must not mutate these records.
 
