@@ -147,6 +147,7 @@ The following are not covered sufficiently to claim complete v1 semantics:
 8. **Rule edit and reminder reconciliation:** changed future occurrences can be dismissed and replacements materialized on a later query; verify reminder definitions for dismissed/re-keyed occurrences are cancelled and replacement reminders are materialized exactly once.
 9. **Date-only reminder scheduling:** explicit `fireAt` is accepted for a date-only occurrence, but automatic worker synchronization intentionally skips date-only rules without `localTime`. Confirm the UX/API ownership for creating such reminders.
 10. **Exception model:** skipped/dismissed statuses and rescheduled replacement rows represent exceptions; there is no separate first-class recurrence-exception resource or API. Confirm that this is sufficient.
+11. **Zero duration:** `durationSeconds=0` is accepted by the schema, but materialization treats it like an omitted duration and leaves `scheduledEndAt=null`. Decide whether zero means an instantaneous occurrence or should be rejected.
 
 ## 9. Release acceptance tests still required
 
