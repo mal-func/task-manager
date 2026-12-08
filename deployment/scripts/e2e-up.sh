@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Brings up the canonical monorepo Compose stack and prepares its database.
-# Set CDIS_BACKEND=fastapi to exercise the alternative backend through the
-# same frontend and browser suite; Express remains the default.
+# Set CDIS_BACKEND=express to exercise the legacy backend through the
+# same frontend and browser suite; FastAPI is the PerOSna default.
 #
-# Usage: ./scripts/e2e-up.sh or CDIS_BACKEND=fastapi ./scripts/e2e-up.sh
+# Usage: ./scripts/e2e-up.sh or CDIS_BACKEND=express ./scripts/e2e-up.sh
 # Requires compose/.env to exist first (copy env/production.env.example).
 
 set -euo pipefail
 cd "$(dirname "$0")/../compose"
 
 COMPOSE_FILES=(-f compose.yaml)
-case "${CDIS_BACKEND:-express}" in
+case "${CDIS_BACKEND:-fastapi}" in
   express) ;;
   fastapi) COMPOSE_FILES+=(-f compose.fastapi.yaml) ;;
   *)
@@ -19,7 +19,7 @@ case "${CDIS_BACKEND:-express}" in
     ;;
 esac
 
-echo "==> Building and starting the ${CDIS_BACKEND:-express} stack..."
+echo "==> Building and starting the ${CDIS_BACKEND:-fastapi} stack..."
 docker compose "${COMPOSE_FILES[@]}" up -d --build
 
 echo "==> Waiting for the backend to answer /health..."
