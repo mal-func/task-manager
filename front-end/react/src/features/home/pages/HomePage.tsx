@@ -1,39 +1,48 @@
 import { ArrowRight, Compass, Clock3, Layers3, Sparkles } from "lucide-react";
 import type { EngagementRecord, HierarchyGraph, HierarchyNode } from "@/features/hierarchy/types";
-import { childrenOf, descendantsOf, latestEngagements, lifeAreas } from "@/features/hierarchy/model";
+import { childrenOf, descendantsOf, isSupportedEngagementRecord, latestEngagements, lifeAreas } from "@/features/hierarchy/model";
 
 function durationLabel(seconds: number): string {
-  const minutes = Math.round(seconds / 60);
+  const minutes = Math.round(Math.max(0, seconds) / 60);
   return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
 }
 
-function elapsedSeconds(session: EngagementRecord, now: number): number {
-  if (typeof session.grossTrackedSeconds === "number") return Math.max(0, session.grossTrackedSeconds);
-  if (typeof session.accumulatedSeconds === "number") {
-    const stateStart = session.currentStateSince ?? session.stateStartedAt ?? session.startedAt;
-    const isRunning = session.timerState === "active" || session.status === "focus" || session.status === "background";
-    const currentActiveSeconds = isRunning
-      ? Math.max(0, (now - Date.parse(stateStart)) / 1000)
-      : 0;
-    return Math.max(0, session.accumulatedSeconds) + currentActiveSeconds;
-  }
-  if (session.status !== undefined || session.timerState === "paused" || session.timerState === "break") return 0;
-  const end = session.endedAt ? Date.parse(session.endedAt) : now;
-  return Math.max(0, (end - Date.parse(session.startedAt)) / 1000);
+function sessionStateLabel(session: EngagementRecord): string {
+  if (session.status === "focus") return "Focus";
+  if (session.status === "background") return "Background";
+  if (session.status === "paused") return "Paused";
+  if (session.status === "completed") return "Completed";
+  if (session.timerState === "paused") return "Paused (legacy)";
+  if (session.timerState === "break") return "Break (legacy)";
+  if (session.timerState === "active") return "Active (legacy)";
+  if (session.timerState === "completed" && !session.endedAt) return "Tracking details unavailable";
+  return session.endedAt ? "Completed" : "State unavailable";
 }
 
-function durationMetricLabel(sessions: EngagementRecord[]): string {
-  if (sessions.length > 0 && sessions.every((session) => typeof session.grossTrackedSeconds === "number")) return "Gross tracked";
-  if (sessions.some((session) => typeof session.grossTrackedSeconds === "number")) return "Tracked time";
-  return "Focus tracked";
+function sessionDurationLabel(session: EngagementRecord): string | null {
+  // Only a segment-derived duration from the tracking read model is authoritative.
+  if (typeof session.grossTrackedSeconds === "number" && Number.isFinite(session.grossTrackedSeconds)) {
+    return `${durationLabel(session.grossTrackedSeconds)} gross tracked`;
+  }
+  // The tracking state endpoint reports time in the current Focus/Background
+  // state, not the session's total. Never extrapolate across prior pauses/modes.
+  if ((session.status === "focus" || session.status === "background") &&
+      typeof session.currentStateElapsedSeconds === "number" &&
+      Number.isFinite(session.currentStateElapsedSeconds)) {
+    return `${durationLabel(session.currentStateElapsedSeconds)} in current state`;
+  }
+  return null;
 }
 
 function areaUsage(area: HierarchyNode, graph: HierarchyGraph) {
   const ids = descendantsOf(area.id, graph.relationships);
-  const sessions = graph.sessions.filter((session) => session.nodeId && ids.has(session.nodeId));
-  const now = Date.now();
-  const seconds = sessions.reduce((total, session) => total + elapsedSeconds(session, now), 0);
-  return { sessions: sessions.length, seconds, metricLabel: durationMetricLabel(sessions), latest: sessions.reduce((max, item) => Math.max(max, Date.parse(item.startedAt)), 0) };
+  const sessions = graph.sessions.filter((session) =>
+    session.nodeId && ids.has(session.nodeId) && isSupportedEngagementRecord(session)
+  );
+  return {
+    sessions: sessions.length,
+    latest: sessions.reduce((max, item) => Math.max(max, Date.parse(item.startedAt)), 0),
+  };
 }
 
 function relativeTime(timestamp: number): string {
@@ -60,7 +69,7 @@ export default function HomePage({ graph, onExplore, onCreate }: HomePageProps) 
   const recentlyEngaged = latestEngagements(graph).filter((node) => node.type === "activity" || node.type === "subject" || node.type === "pursuit").slice(0, 4);
   const areaStats = areas.map((area) => ({ area, usage: areaUsage(area, graph), children: childrenOf(area.id, graph.relationships, graph.nodes) }))
     .sort((a, b) => b.usage.latest - a.usage.latest);
-  const latestSessions = [...graph.sessions].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)).slice(0, 4);
+  const latestSessions = graph.sessions.filter(isSupportedEngagementRecord).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)).slice(0, 4);
 
   return (
     <div className="mx-auto max-w-7xl space-y-9 px-5 py-8 sm:px-8">
@@ -118,7 +127,7 @@ export default function HomePage({ graph, onExplore, onCreate }: HomePageProps) 
           {areaStats.map(({ area, usage, children }) => <button key={area.id} onClick={() => onExplore(area)} className="flex w-full items-center gap-4 border-b border-[#f0f2ee] px-4 py-4 text-left last:border-0 hover:bg-[#fafbf9] sm:px-5">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eff3ed] text-[#60775f]"><Compass size={18}/></span>
             <span className="min-w-0 flex-1"><strong className="block text-sm font-semibold text-[#3a443b]">{area.title}</strong><span className="mt-1 block truncate text-xs text-[#92998f]">{area.description || `${children.length} direct items`}</span></span>
-            <span className="hidden text-right sm:block"><strong className="block text-sm font-semibold text-[#596657]">{usage.sessions} {usage.sessions === 1 ? "session" : "sessions"} · {durationLabel(usage.seconds)} {usage.metricLabel.toLowerCase()}</strong><span className="text-[10px] text-[#92998f]">{relativeTime(usage.latest)}</span></span>
+            <span className="hidden text-right sm:block"><strong className="block text-sm font-semibold text-[#596657]">{usage.sessions} {usage.sessions === 1 ? "session" : "sessions"} · unique time unavailable</strong><span className="text-[10px] text-[#92998f]">{relativeTime(usage.latest)}</span></span>
             <ArrowRight size={16} className="text-[#a3ab9f}"/>
           </button>)}
         </div> : <div className="rounded-xl border border-dashed border-[#dce3d9] bg-white p-7 text-center"><p className="text-sm text-[#899187]">Start with a broad area such as Research, Health, Software or Leisure.</p><button onClick={() => onCreate("life_area")} className="mt-3 rounded-lg bg-[#506b59] px-4 py-2 text-xs font-semibold text-white">Create your first life area</button></div>}
@@ -131,8 +140,8 @@ export default function HomePage({ graph, onExplore, onCreate }: HomePageProps) 
             const node = graph.nodes.find((item) => item.id === session.nodeId);
             return <div key={session.id} className="flex items-start gap-3 px-4 py-3.5">
               <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#8aa18a]"/>
-              <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-[#3a443b]">{node?.title ?? session.title}</p><p className="mt-1 text-xs text-[#92998f]">{new Date(session.startedAt).toLocaleString()} {session.timerState === "paused" || session.status === "paused" ? "· paused" : session.timerState === "break" ? "· on break" : session.status === "focus" ? "· focus" : session.status === "background" ? "· background" : session.timerState === "active" || !session.endedAt ? "· active" : "· completed"}</p>{session.notes && <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#727d70]">{session.notes}</p>}</div>
-              {!session.endedAt && session.timerState !== "paused" && session.status !== "paused" && <span className="shrink-0 text-xs font-medium text-[#71836f]">{ongoingDurationLabel(session)}</span>}
+              <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-[#3a443b]">{node?.title ?? session.title}</p><p className="mt-1 text-xs text-[#92998f]">{new Date(session.startedAt).toLocaleString()} · {sessionStateLabel(session)}</p>{session.notes && <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#727d70]">{session.notes}</p>}</div>
+              {sessionDurationLabel(session) && <span className="shrink-0 text-xs font-medium text-[#71836f]">{sessionDurationLabel(session)}</span>}
             </div>;
           }) : <p className="p-5 text-sm text-[#92998f]">No engagement history recorded yet.</p>}
         </div>
