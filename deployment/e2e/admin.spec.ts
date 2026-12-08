@@ -21,7 +21,7 @@ test.describe("Role assignment", () => {
     const memberPage = await memberContext.newPage();
     await loginAs(memberPage, member);
     await memberPage.goto("/users");
-    await expect(memberPage).toHaveURL(/\\/forbidden$/);
+    await expect(memberPage).toHaveURL((url) => url.pathname === "/forbidden");
 
     const adminContext = await browser.newContext();
     const adminPage = await adminContext.newPage();
