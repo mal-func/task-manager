@@ -20,7 +20,7 @@ def upgrade():
         sa.Column("title", sa.String(160), nullable=True),
         sa.Column("startedAt", sa.DateTime(timezone=True), nullable=False),
         sa.Column("endedAt", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("createdAt", sa.DateTime(timezone=True), server_default=sa.func.now()),
+        sa.Column("createdAt", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
     op.create_index("ix_tracking_focus_groups_ownerId", "tracking_focus_groups", ["ownerId"])
     op.create_index("ix_tracking_focus_groups_owner_ended", "tracking_focus_groups", ["ownerId", "endedAt"])
