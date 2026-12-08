@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breadcrumbFor, childrenOf, descendantsOf, latestEngagements, searchNodes, unclassifiedNodes } from "./model";
+import { breadcrumbFor, childrenOf, descendantsOf, isSupportedEngagementRecord, latestEngagements, searchNodes, unclassifiedNodes } from "./model";
 import type { HierarchyGraph } from "./types";
 
 const graph: HierarchyGraph = {
@@ -30,6 +30,14 @@ describe("hierarchy model", () => {
   it("searches descendants when a scope is provided", () => {
     expect(searchNodes(graph, "paper", "area").map((node) => node.id)).toEqual(["activity"]);
     expect(searchNodes(graph, "thought", "area")).toEqual([]);
+  });
+  it("ignores inert new-tracking legacy projections without a tracking status", () => {
+    const legacyProjection = {
+      id: "projection", nodeId: "activity", title: "Read paper",
+      startedAt: "2026-12-08T10:00:00Z", endedAt: null, timerState: "completed" as const,
+    };
+    expect(isSupportedEngagementRecord(legacyProjection)).toBe(false);
+    expect(latestEngagements({ ...graph, sessions: [legacyProjection] })).toEqual([]);
   });
   it("orders recently engaged nodes by session start rather than record creation", () => {
     const activity = graph.nodes.find((node) => node.id === "activity")!;
