@@ -136,6 +136,27 @@ jobs:
           SEED_ADMIN_PASSWORD=e2e-admin-password
           SEED_ADMIN_NAME=Administrator
           EOF
+      - name: Validate production Compose configuration and deployment scripts
+        working-directory: deployment
+        run: |
+          bash -n scripts/*.sh
+          cat > compose/.env.production <<'EOF'
+          PUBLIC_ORIGIN=https://perosna.example.invalid
+          HTTP_PORT=8080
+          DB_PASSWORD=ci-db-password
+          DB_ROOT_PASSWORD=ci-root-password
+          JWT_ACCESS_SECRET=ci-only-secret-that-is-at-least-32-characters
+          FRONTEND_IMAGE=ghcr.io/mal-func/task-manager-frontend
+          BACKEND_IMAGE=ghcr.io/mal-func/task-manager-backend
+          BACKEND_IMAGE_FASTAPI=ghcr.io/mal-func/task-manager-backend
+          FRONTEND_VERSION=ci
+          BACKEND_VERSION=ci
+          SEED_ADMIN_EMAIL=ci-admin@example.invalid
+          SEED_ADMIN_PASSWORD=ci-admin-password
+          SEED_ADMIN_NAME=CI Administrator
+          EOF
+          docker compose -f compose/compose.production.yaml -f compose/compose.production.fastapi.yaml --env-file compose/.env.production config --quiet
+          rm compose/.env.production
       - name: Start React + FastAPI + MySQL stack and apply migrations
         working-directory: deployment
         run: CDIS_BACKEND=fastapi bash ./scripts/e2e-up.sh
