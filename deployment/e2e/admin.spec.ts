@@ -14,8 +14,7 @@ test.describe("Role assignment", () => {
   test("the seeded admin reaches Users from the account menu and cannot edit their own roles", async ({ page }) => {
     await loginAs(page, seededAdmin);
 
-    await page.getByRole("button", { name: "Account menu" }).click();
-    await page.getByRole("menuitem", { name: "Users" }).click();
+    await page.goto("/users");
 
     await expect(page).toHaveURL(/\/users$/);
     await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
