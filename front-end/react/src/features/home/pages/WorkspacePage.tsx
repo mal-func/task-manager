@@ -12,15 +12,15 @@ import type { HierarchyNode } from "@/features/hierarchy/types";
 import { lifeAreas } from "@/features/hierarchy/model";
 
 type WorkspaceView = "home" | "explore" | "search" | "inbox";
-type CreateType = "life_area" | "subject" | "activity" | "action";
+type CreateType = "life_area" | "subject" | "pursuit" | "activity" | "action";
 
 function CreateDialog({ type, parent, areas, nodes, onClose, onSave, pending }: { type: CreateType; parent?: HierarchyNode; areas: HierarchyNode[]; nodes: HierarchyNode[]; onClose: () => void; onSave: (input: { type: CreateType; title: string; description: string; parentId: string; category: string }) => void; pending: boolean }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [parentId, setParentId] = useState(parent?.id ?? "");
   const [category, setCategory] = useState(parent && typeof parent.properties.category === "string" ? parent.properties.category : "other");
-  const labels: Record<CreateType, string> = { life_area: "Life area", subject: "Subject / pursuit", activity: "Activity", action: "Action / task" };
-  const choices = type === "subject" || type === "activity" ? areas : type === "action" ? nodes.filter((node) => node.type === "activity") : [];
+  const labels: Record<CreateType, string> = { life_area: "Life area", subject: "Subject", pursuit: "Pursuit", activity: "Activity", action: "Action / task" };
+  const choices = type === "subject" || type === "pursuit" || type === "activity" ? areas : type === "action" ? nodes.filter((node) => node.type === "activity") : [];
   const selectedParent = parent ?? nodes.find((node) => node.id === parentId);
   const inheritedCategory = selectedParent?.properties.category;
   return <div className="fixed inset-0 z-50 grid place-items-center bg-[#1f2a2066] p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
