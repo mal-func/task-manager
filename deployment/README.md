@@ -2,7 +2,7 @@
 
 This directory contains the integrated runtime and operations layer for the PerOSna personal operating system: Docker Compose, the Apache reverse proxy, deploy/rollback/health/HTTPS scripts and the shared Playwright end-to-end suite.
 
-It supports two frontend implementations (React and Vue) and two backend implementations (Express and FastAPI). PerOSna's supported production combination is React + FastAPI. The Compose overlays retain compatibility with Vue and Express for older deployments.
+It supports two frontend implementations (React and Vue) and two backend implementations (Express and FastAPI). PerOSna's supported production combination is React + FastAPI. The Compose overlays retain compatibility with Vue and Express for older deployments. The FastAPI overlay also runs a dedicated reminder worker that synchronizes recurrence reminders and delivers in-app notifications; it is started and restarted with the application stack.
 
 ## Architecture
 
