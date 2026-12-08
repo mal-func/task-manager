@@ -308,4 +308,4 @@ The migration also creates `domain_events`, `planning_schedules`, `recurrence_ru
 
 The confirmed `availability` schedule kind is user-level (`nodeId` nullable), requires a complete date-only or timed window, and is not a reminder target. It appears in scoped and unscoped calendar/timeline results without being assigned to a hierarchy node.
 
-Alembic metadata imports all domain model modules, and FastAPI registers tracking, planning, recurrence, events, timeline, and reminders routers under `/api/v1`. The migration is deliberately additive: it does not replace legacy memory tables or delete legacy timer columns.
+The application imports all domain models at runtime, and FastAPI registers tracking, planning, recurrence, events, timeline, and reminders routers under `/api/v1`. Alembic keeps the historical metadata isolated so revision 0001 cannot create post-0003 tables prematurely; revision 0004 explicitly provisions the domain schema. The migration is deliberately additive: it does not replace legacy memory tables or delete legacy timer columns.
