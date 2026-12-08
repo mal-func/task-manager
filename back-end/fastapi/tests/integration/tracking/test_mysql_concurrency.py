@@ -170,6 +170,7 @@ async def test_mysql_api_recovers_active_session_after_app_and_engine_restart():
     owner_id = str(uuid4())
     started_at = datetime.now(timezone.utc) - timedelta(minutes=7)
     session_id = None
+    second_engine = None
     try:
         async with first_engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
@@ -221,7 +222,10 @@ async def test_mysql_api_recovers_active_session_after_app_and_engine_restart():
         assert recovered["currentStateElapsedSeconds"] >= 7 * 60
 
         await second_engine.dispose()
+        second_engine = None
     finally:
+        if second_engine is not None:
+            await second_engine.dispose()
         # The database is a disposable CI service; remove only this test's rows
         # through the tracking service's owner-scoped data graph.
         cleanup_engine = create_async_engine(
