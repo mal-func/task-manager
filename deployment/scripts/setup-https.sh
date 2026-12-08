@@ -43,7 +43,7 @@ set -a
 . ./current-versions.env
 set +a
 FRONTEND_STACK="${FRONTEND_STACK:-react}"
-BACKEND_STACK="${BACKEND_STACK:-express}"
+BACKEND_STACK="${BACKEND_STACK:-fastapi}"
 COMPOSE_FILES=(-f compose.production.yaml)
 case "$FRONTEND_STACK" in
   react) ;;
