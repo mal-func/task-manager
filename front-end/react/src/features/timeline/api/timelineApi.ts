@@ -1,6 +1,6 @@
 import { apiClient } from "@/api/client/apiClient";
 import type { ActualTimeline,PlanningTimeline } from "../../tracking/contracts";
-const instant=(value:string)=>/^\\d{4}-\\d{2}-\\d{2}$/.test(value)?`${value}T00:00:00.000Z`:value;
+const instant=(value:string)=>/^\d{4}-\d{2}-\d{2}$/.test(value)?`${value}T00:00:00.000Z`:value;
 interface ActualResponse{from:string;to:string;asOf:string;intervals:Array<{id:string;sessionId:string;nodeId:string|null;title:string;mode:"focus"|"background";start:string;end:string|null;breadcrumb?:string[];originalStart?:string|null;originalEnd?:string|null;isOpen?:boolean}>;pausedIntervals?:Array<{sessionId:string;start:string;end:string|null;kind:string}>;unassignedIntervals?:Array<{start:string;end:string}>;events:Array<{id:string;eventType:string;entityId:string;occurredAt:string;metadata?:Record<string,unknown>}>;}
 interface PlannedResponse{from:string;to:string;schedules:Array<{id:string;nodeId:string|null;node?:{title:string};scheduleKind:string;plannedStartAt:string|null;plannedEndAt:string|null;deadlineAt:string|null;status:string}>;occurrences:Array<{id:string;nodeId:string;node?:{title:string};scheduledStartAt:string|null;scheduledEndAt:string|null;deadlineAt:string|null;status:string;recurrenceRuleId?:string|null}>;unscheduledNodes:Array<{id:string;title:string;type?:string}>;}
 export const timelineApi={
