@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.dependencies import get_current_user, require_csrf
+from app.domains.events.recorder import record_event
 from app.domains.recurrence.models import RecurrenceRule, TaskOccurrence
 from app.domains.recurrence.schemas import OccurrencePatch, RecurrenceRuleCreate, RecurrenceRulePatch
 from app.domains.recurrence.service import make_rescheduled_occurrence, mark_overdue, materialize_occurrences, occurrence_dates, occurrence_key_for, transition_occurrence_status
@@ -96,6 +97,18 @@ async def create_rule(
         idempotency_key=idempotency_key, request_hash=request_hash, **values,
     )
     db.add(rule)
+    created_at = utc_now()
+    await record_event(
+        db,
+        owner_id=user.id,
+        event_type="recurrence_created",
+        entity_type="recurrence_rule",
+        entity_id=rule.id,
+        node_id=rule.node_id,
+        occurred_at=created_at,
+        metadata={"frequency": rule.frequency, "timezone": rule.timezone},
+        idempotency_key=f"recurrence:rule:create:{rule.id}",
+    )
     try:
         await db.commit()
     except IntegrityError:
@@ -195,6 +208,16 @@ async def update_rule(
     if "status" in changes:
         rule.status = changes["status"]
     rule.updated_at = now
+    await record_event(
+        db,
+        owner_id=user.id,
+        event_type="recurrence_modified",
+        entity_type="recurrence_rule",
+        entity_id=rule.id,
+        node_id=rule.node_id,
+        occurred_at=now,
+        metadata={"changedFields": sorted(changes), "status": rule.status},
+    )
     await db.commit()
     await db.refresh(rule)
     return success({"rule": rule_data(rule)})
@@ -210,6 +233,16 @@ async def set_rule_status(rule_id: str, owner_id: str, status: str, db: AsyncSes
         raise HTTPException(409, detail=("RULE_ENDED", "An ended recurrence rule cannot be resumed."))
     rule.status = status
     rule.updated_at = utc_now()
+    await record_event(
+        db,
+        owner_id=owner_id,
+        event_type="recurrence_modified",
+        entity_type="recurrence_rule",
+        entity_id=rule.id,
+        node_id=rule.node_id,
+        occurred_at=rule.updated_at,
+        metadata={"status": status},
+    )
     await db.commit()
     await db.refresh(rule)
     return success({"rule": rule_data(rule)})
@@ -242,9 +275,10 @@ async def list_occurrences(
     if node_id:
         rules_query = rules_query.where(RecurrenceRule.node_id == node_id)
     rules = list(await db.scalars(rules_query))
+    created_occurrences = []
     for rule in rules:
         if rule.status == "active" and (rule.end_date is None or rule.end_date >= from_date):
-            await materialize_occurrences(db, rule, from_date, to_date)
+            created_occurrences.extend(await materialize_occurrences(db, rule, from_date, to_date))
     try:
         await db.flush()
     except IntegrityError:
@@ -252,6 +286,23 @@ async def list_occurrences(
         # constraint makes that race harmless, so reload the committed instances.
         await db.rollback()
         rules = list(await db.scalars(rules_query))
+    generation_time = utc_now()
+    for occurrence in created_occurrences:
+        await record_event(
+            db,
+            owner_id=user.id,
+            event_type="occurrence_generated",
+            entity_type="task_occurrence",
+            entity_id=occurrence.id,
+            node_id=occurrence.node_id,
+            occurrence_id=occurrence.id,
+            occurred_at=generation_time,
+            metadata={
+                "recurrenceRuleId": occurrence.recurrence_rule_id,
+                "occurrenceKey": occurrence.occurrence_key,
+            },
+            idempotency_key=f"recurrence:occurrence:generated:{occurrence.id}",
+        )
     rows_query = select(TaskOccurrence).where(
         TaskOccurrence.owner_id == user.id,
         ((TaskOccurrence.scheduled_date >= from_date) & (TaskOccurrence.scheduled_date <= to_date))
@@ -265,8 +316,22 @@ async def list_occurrences(
     now = utc_now()
     for item in rows:
         rule = rule_map.get(item.recurrence_rule_id)
+        previous_status = item.status
         if rule:
             mark_overdue(item, now, rule.timezone)
+        if item.status != previous_status:
+            await record_event(
+                db,
+                owner_id=user.id,
+                event_type="occurrence_overdue",
+                entity_type="task_occurrence",
+                entity_id=item.id,
+                node_id=item.node_id,
+                occurrence_id=item.id,
+                occurred_at=now,
+                metadata={"previousStatus": previous_status, "status": item.status},
+                idempotency_key=f"recurrence:occurrence:overdue:{item.id}",
+            )
     if status:
         rows = [item for item in rows if item.status == status]
     await db.commit()
@@ -325,15 +390,58 @@ async def update_occurrence(
             raise HTTPException(409, detail=("OCCURRENCE_CLOSED", str(exc))) from None
         item.updated_at = utc_now()
         db.add(replacement)
+        await db.flush()
+        await record_event(
+            db,
+            owner_id=user.id,
+            event_type="occurrence_rescheduled",
+            entity_type="task_occurrence",
+            entity_id=item.id,
+            node_id=item.node_id,
+            occurrence_id=item.id,
+            occurred_at=item.updated_at,
+            metadata={"replacementOccurrenceId": replacement.id},
+        )
+        await record_event(
+            db,
+            owner_id=user.id,
+            event_type="occurrence_rescheduled",
+            entity_type="task_occurrence",
+            entity_id=replacement.id,
+            node_id=replacement.node_id,
+            occurrence_id=replacement.id,
+            occurred_at=item.updated_at,
+            metadata={"rescheduledFromOccurrenceId": item.id},
+        )
         await db.commit()
         await db.refresh(replacement)
         return success({"occurrence": occurrence_data(replacement), "rescheduledFromOccurrenceId": item.id})
+    previous_status = item.status
+    now = utc_now()
     if "status" in changes:
         try:
-            transition_occurrence_status(item, changes["status"], utc_now())
+            transition_occurrence_status(item, changes["status"], now)
         except ValueError as exc:
             raise HTTPException(409, detail=("OCCURRENCE_CLOSED", str(exc))) from None
-    item.updated_at = utc_now()
+    item.updated_at = now
+    if item.status != previous_status:
+        event_type = {
+            "in_progress": "occurrence_started",
+            "completed": "occurrence_completed",
+            "skipped": "occurrence_skipped",
+            "dismissed": "occurrence_dismissed",
+        }.get(item.status, "occurrence_updated")
+        await record_event(
+            db,
+            owner_id=user.id,
+            event_type=event_type,
+            entity_type="task_occurrence",
+            entity_id=item.id,
+            node_id=item.node_id,
+            occurrence_id=item.id,
+            occurred_at=now,
+            metadata={"previousStatus": previous_status, "status": item.status},
+        )
     await db.commit()
     await db.refresh(item)
     return success({"occurrence": occurrence_data(item)})
