@@ -19,30 +19,12 @@ case "${CDIS_BACKEND:-fastapi}" in
     ;;
 esac
 
-echo "==> Starting MySQL..."
-docker compose "${COMPOSE_FILES[@]}" up -d mysql
+echo "==> Applying migrations and seed data before application startup..."
+# The migration job starts MySQL and waits for its health check. The API and
+# reminder worker are not started until the schema and initial admin are ready.
+docker compose "${COMPOSE_FILES[@]}" run --build --rm migrate
 
-echo "==> Waiting for MySQL to accept connections..."
-MYSQL_HEALTHY=0
-for _ in $(seq 1 45); do
-  if docker compose "${COMPOSE_FILES[@]}" exec -T mysql sh -c 'mysqladmin ping -h 127.0.0.1 -u root -p"$MYSQL_ROOT_PASSWORD"' > /dev/null 2>&1; then
-    MYSQL_HEALTHY=1
-    break
-  fi
-  sleep 2
-done
-
-if [ "$MYSQL_HEALTHY" -ne 1 ]; then
-  echo "==> MySQL never became healthy — dumping Compose logs:" >&2
-  docker compose "${COMPOSE_FILES[@]}" logs mysql >&2
-  exit 1
-fi
-
-echo "==> Building and running migrations before application startup..."
-docker compose "${COMPOSE_FILES[@]}" build migrate
-docker compose "${COMPOSE_FILES[@]}" run --no-deps --rm migrate
-
-echo "==> Building and starting the ${CDIS_BACKEND:-fastapi} application stack..."
+echo "==> Building and starting the ${CDIS_BACKEND:-fastapi} stack..."
 docker compose "${COMPOSE_FILES[@]}" up -d --build
 
 echo "==> Waiting for the backend to answer /health..."
