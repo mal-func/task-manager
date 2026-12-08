@@ -51,6 +51,8 @@ export const ROUTE_SEGMENTS = {
     FORBIDDEN: "forbidden",
 
     DASHBOARD: "dashboard",
+    TRACKING: "tracking",
+    TIMELINE: "timeline",
     USERS: "users",
     SETTINGS: "settings",
     GRAPHS: "graphs",
@@ -75,6 +77,8 @@ export const ROUTES = {
     FORBIDDEN: `/${ROUTE_SEGMENTS.FORBIDDEN}`,
 
     DASHBOARD: `/${ROUTE_SEGMENTS.DASHBOARD}`,
+    TRACKING: `/${ROUTE_SEGMENTS.TRACKING}`,
+    TIMELINE: `/${ROUTE_SEGMENTS.TIMELINE}`,
     USERS: `/${ROUTE_SEGMENTS.USERS}`,
     SETTINGS: `/${ROUTE_SEGMENTS.SETTINGS}`,
     GRAPHS: `/${ROUTE_SEGMENTS.GRAPHS}`,
