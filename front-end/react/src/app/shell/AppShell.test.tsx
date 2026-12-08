@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AppShell from "./AppShell";
@@ -56,8 +56,9 @@ describe("AppShell", () => {
   it("shows account details and settings", () => {
     renderShell();
     fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
-    expect(screen.getByText("Test User")).toBeInTheDocument();
-    expect(screen.getByText("test@example.com")).toBeInTheDocument();
+    const menu = within(screen.getByRole("menu"));
+    expect(menu.getByText("Test User")).toBeInTheDocument();
+    expect(menu.getByText("test@example.com")).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Settings" })).toHaveAttribute("href", "/settings");
     expect(screen.queryByRole("menuitem", { name: "Users" })).not.toBeInTheDocument();
   });
