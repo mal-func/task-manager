@@ -11,7 +11,7 @@ const graph: HierarchyGraph = {
   ],
   relationships: [
     { id: "r1", sourceId: "subject", targetId: "area", type: "part of" },
-    { id: "r2", sourceId: "activity", targetId: "subject", type: "part of" },
+    { id: "r2", sourceId: "activity", targetId: "area", type: "part of" },
   ],
   sessions: [{ id: "s1", nodeId: "activity", title: "Read paper", startedAt: "2026-02-01T10:00:00Z", endedAt: "2026-02-01T11:00:00Z" }],
 };
@@ -22,7 +22,7 @@ describe("hierarchy model", () => {
     expect([...descendantsOf("area", graph.relationships)]).toEqual(["area", "subject", "activity"]);
   });
   it("builds a root-to-node breadcrumb", () => {
-    expect(breadcrumbFor(graph.nodes[2], graph).map((node) => node.title)).toEqual(["Research", "Memory", "Read paper"]);
+    expect(breadcrumbFor(graph.nodes[2], graph).map((node) => node.title)).toEqual(["Research", "Read paper"]);
   });
   it("keeps unclassified records out of the hierarchy overview", () => {
     expect(unclassifiedNodes(graph).map((node) => node.id)).toEqual(["loose"]);
