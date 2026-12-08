@@ -14,10 +14,15 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.database import Base
 from app.domains.planning.models import PlanningSchedule
 from app.domains.recurrence.models import RecurrenceRule, TaskOccurrence
-from app.domains.reminders.models import InAppNotification, Reminder, ReminderDelivery, ReminderRequest
+from app.domains.reminders.models import (
+    InAppNotification,
+    Reminder,
+    ReminderDelivery,
+    ReminderRequest,
+)
 from app.domains.reminders.providers import InAppReminderProvider
-from app.domains.reminders.service import deliver_due_reminders
 from app.domains.reminders.service import (
+    deliver_due_reminders,
     IdempotencyKeyReuseError,
     create_reminder,
     request_payload_hash,
