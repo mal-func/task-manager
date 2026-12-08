@@ -20,10 +20,11 @@ test.describe("PerOSna workspace navigation", () => {
   });
 
   test("Explore and Inbox views are reachable from workspace navigation", async ({ page }) => {
-    await page.getByRole("button", { name: "Explore" }).click();
-    await expect(page.getByRole("button", { name: "Explore" })).toHaveAttribute("aria-current", "page");
-    await page.getByRole("button", { name: "Inbox" }).click();
-    await expect(page.getByRole("button", { name: "Inbox" })).toHaveAttribute("aria-current", "page");
+    const workspace = page.getByRole("navigation", { name: "PerOSna workspace" });
+    await workspace.getByRole("button", { name: "Explore" }).click();
+    await expect(workspace.getByRole("button", { name: "Explore" })).toHaveAttribute("aria-current", "page");
+    await workspace.getByRole("button", { name: "Inbox" }).click();
+    await expect(workspace.getByRole("button", { name: "Inbox" })).toHaveAttribute("aria-current", "page");
   });
 
   test("global search opens from the workspace header", async ({ page }) => {
