@@ -220,6 +220,11 @@ async def test_mysql_api_recovers_active_session_after_app_and_engine_restart():
         assert recovered["status"] == "focus"
         assert recovered["endedAt"] is None
         assert recovered["currentStateElapsedSeconds"] >= 7 * 60
+        assert body["data"]["serverNow"]
+        assert len(recovered["segments"]) == 1
+        assert recovered["segments"][0]["sessionId"] == session_id
+        assert recovered["segments"][0]["mode"] == "focus"
+        assert recovered["segments"][0]["endedAt"] is None
 
         await second_engine.dispose()
         second_engine = None
