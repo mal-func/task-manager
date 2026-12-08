@@ -161,7 +161,8 @@ async def delete_node(
         (MemoryRelationship.source_node_id == node_id) | (MemoryRelationship.target_node_id == node_id),
     ))
     await db.execute(update(MemorySession).where(
-        MemorySession.owner_id == user.id, MemorySession.node_id == node_id
+        MemorySession.owner_id == user.id, MemorySession.node_id == node_id,
+        legacy_session_filter()
     ).values(node_id=None))
     await db.delete(node)
     await db.commit()
