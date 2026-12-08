@@ -5,10 +5,13 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.database import Base
+from app.database import Base, get_db
+from app.dependencies import get_current_user
 import app.models  # noqa: F401 - register shared FK targets
 from app.domains.tracking import service
 from app.domains.tracking.models import TrackingSegment, TrackingSessionState, UserTrackingState
@@ -154,3 +157,97 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests(recorded_dom
         async with engine.begin() as connection:
             await connection.run_sync(Base.metadata.drop_all)
         await engine.dispose()
+
+
+
+@pytest.mark.asyncio
+async def test_mysql_api_recovers_active_session_after_app_and_engine_restart():
+    """A fresh FastAPI app/engine must recover an open session from MySQL."""
+    first_engine = create_async_engine(
+        "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis",
+        pool_size=5,
+    )
+    owner_id = str(uuid4())
+    started_at = datetime.now(timezone.utc) - timedelta(minutes=7)
+    session_id = None
+    try:
+        async with first_engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        first_factory = async_sessionmaker(first_engine, expire_on_commit=False)
+        async with first_factory() as db:
+            user = User(
+                id=owner_id, email=f"{owner_id}@example.test",
+                name="MySQL API restart recovery", password_hash="unused",
+            )
+            db.add(user)
+            await db.commit()
+            session_id = await service.start_session(
+                db, user, SessionStart(mode="focus", title="Survives API restart"),
+                started_at,
+            )
+        await first_engine.dispose()
+
+        # Recreate both the connection pool and the ASGI application. This checks
+        # persistence/recovery through the actual HTTP route on the production DB
+        # dialect, not only a fresh SQLAlchemy session against SQLite.
+        second_engine = create_async_engine(
+            "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis",
+            pool_size=5,
+        )
+        second_factory = async_sessionmaker(second_engine, expire_on_commit=False)
+        app = FastAPI()
+        from app.domains.tracking.router import router as tracking_router
+        app.include_router(tracking_router)
+
+        async def override_db():
+            async with second_factory() as db:
+                yield db
+
+        app.dependency_overrides[get_db] = override_db
+        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id=owner_id)
+
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://tracking.test"
+        ) as client:
+            response = await client.get("/tracking/state")
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["success"] is True
+        recovered = next(
+            item for item in body["data"]["sessions"] if item["id"] == session_id
+        )
+        assert recovered["status"] == "focus"
+        assert recovered["endedAt"] is None
+        assert recovered["currentStateElapsedSeconds"] >= 7 * 60
+
+        await second_engine.dispose()
+    finally:
+        # The database is a disposable CI service; remove only this test's rows
+        # through the tracking service's owner-scoped data graph.
+        cleanup_engine = create_async_engine(
+            "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis",
+            pool_size=2,
+        )
+        try:
+            async with cleanup_engine.begin() as connection:
+                await connection.execute(
+                    text("DELETE FROM tracking_session_segments WHERE ownerId = :owner"),
+                    {"owner": owner_id},
+                )
+                await connection.execute(
+                    text("DELETE FROM tracking_session_state WHERE ownerId = :owner"),
+                    {"owner": owner_id},
+                )
+                await connection.execute(
+                    text("DELETE FROM memory_sessions WHERE ownerId = :owner"),
+                    {"owner": owner_id},
+                )
+                await connection.execute(
+                    text("DELETE FROM user_tracking_state WHERE userId = :owner"),
+                    {"owner": owner_id},
+                )
+                await connection.execute(
+                    text("DELETE FROM users WHERE id = :owner"), {"owner": owner_id}
+                )
+        finally:
+            await cleanup_engine.dispose()
