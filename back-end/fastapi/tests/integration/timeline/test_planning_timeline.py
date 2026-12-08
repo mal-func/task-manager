@@ -9,6 +9,7 @@ from app.database import Base
 import app.models  # noqa: F401 - register shared FK targets
 from app.models import MemoryNode, User
 from app.domains.events.recorder import record_event
+from app.domains.events.queries import user_history
 
 planning_models = pytest.importorskip(
     "app.domains.planning.models", reason="planning workstream is not on the selected base"
@@ -61,9 +62,11 @@ async def test_scoped_planned_timeline_excludes_proposed_availability_and_includ
             occurred_at=left, idempotency_key="planning-schedule-created")
         await db.commit()
 
+        history = await user_history(db, owner_id, from_at=left, to_at=right)
         result = await reconstruct_planning_timeline(
             db, owner_id, left, right, scope_node_id=node_id
         )
+        assert [event["eventType"] for event in history] == ["scheduled"]
         schedule_ids = {item["id"] for item in result["schedules"]}
         assert schedule_ids == {schedule_id}
         assert availability_id not in schedule_ids
