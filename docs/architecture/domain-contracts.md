@@ -104,12 +104,14 @@ Conceptual fields:
     deadlineAt: UTC datetime | null
     targetDurationSeconds: integer | null
     timezone: IANA timezone
-    scheduleKind: period | time_block | deadline | availability
+    scheduleKind: period | time_block | deadline
     createdAt: UTC datetime
     idempotencyKey: string | null
     requestHash: SHA-256 hex | null
 
-Schedule identity and owner are required. nodeId is required for period, time_block and deadline schedules, and null only for user-level availability. Date-only schedules must be representable without inventing a time. Do not force schedules onto every task.
+Schedule identity and owner are required. For the v1 baseline schedule kinds (`period`, `time_block`, `deadline`), nodeId is required. Date-only schedules must be representable without inventing a time. Do not force schedules onto every task.
+
+**Proposed product extension — not in the v1 acceptance baseline:** the implementation has an additive `availability` schedule kind with `nodeId=null`, a complete bounded date-only or offset-aware window, and no deadline or target duration. It represents user-level availability, not a commitment, and does not affect tracking. Product approval is required before this becomes an accepted v1 requirement.
 
 Core endpoints:
 - GET /planning/schedules?from=&to=&nodeId=
@@ -120,9 +122,7 @@ Core endpoints:
 
 A node can have a broad planned period while child tasks remain unscheduled. A deadline is not equivalent to a planned end.
 
-availability is a distinct user-level window, not a planned commitment: nodeId is null, both window boundaries are required, and the boundaries must be either both date-only or both offset-aware instants. It cannot carry a deadline or target duration. Availability has no effect on tracking state or actual-time records.
-
-scopeNodeId on calendar/planned-timeline reads means the selected node plus all transitive primary descendants. Primary hierarchy edges are part of (child source -> parent target) and contains (parent source -> child target); cross-links are excluded. The one-primary-parent invariant applies.
+scopeNodeId on calendar/planned-timeline reads means the selected node plus all transitive primary descendants. Primary hierarchy edges are part of (child source -> parent target) and contains (parent source -> child target); cross-links are excluded. The one-primary-parent invariant applies. If the availability extension is approved, user-level availability must be included in scoped calendar and planned-timeline results. Current PR #8 planning calendar includes it, while PR #9 planned timeline currently excludes null-node rows; align those implementations before enabling the extension.
 
 POST /planning/schedules and POST /recurrence/rules require Idempotency-Key (8–128 characters). Persist the key and SHA-256 hash of the normalized request on the created row, with a unique (ownerId, idempotencyKey) constraint. Same key + same payload replays the original resource; same key + different payload returns 409. Keys are scoped independently per endpoint/table. Legacy rows may retain null keys.
 
@@ -234,7 +234,7 @@ Returns:
 
 GET /timeline/planned?from=&to=&scopeNodeId=&includeUnscheduled=
 
-Returns schedules and recurrence occurrences, including:
+Returns v1 baseline schedules and recurrence occurrences, including. If the proposed availability extension is approved, it must also include user-level availability in scoped results, even though it has no hierarchy node.
 - node and breadcrumb,
 - planned start/end/deadline,
 - status,
