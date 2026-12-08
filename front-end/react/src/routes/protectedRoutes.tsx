@@ -4,6 +4,8 @@ import type { RouteObject } from "react-router-dom";
 import type { FeatureModule } from "@/config/navigation/featureModule";
 import { chartsModule } from "@/features/charts";
 import { homeModule } from "@/features/home";
+import { trackingModule } from "@/features/tracking/tracking.module";
+import { timelineModule } from "@/features/timeline/timeline.module";
 import { graphsModule } from "@/features/graphs";
 import { settingsModule } from "@/features/settings";
 import { tablesModule } from "@/features/tables";
@@ -19,10 +21,12 @@ import { ProtectedLayout } from "../layouts";
 /**
  * Every pluggable feature registers itself here. The PerOSna Home feature
  * composes Home, Explore, Search and Inbox inside the existing authenticated
- * workspace route; no additional route or guard is introduced for those views.
+ * workspace route; tracking and global chronology are separate protected routes.
  */
 const featureModules: FeatureModule[] = [
   homeModule,
+  timelineModule,
+  trackingModule,
   graphsModule,
   chartsModule,
   tablesModule,
