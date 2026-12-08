@@ -78,7 +78,7 @@ function Chronology({ nodes, sessions, onOpen }: { nodes: HierarchyNode[]; sessi
 
 function ActivityDetail({ node, graph, onCreate, onBack }: { node: HierarchyNode; graph: HierarchyGraph; onCreate: ExplorePageProps["onCreate"]; onBack: () => void }) {
   const breadcrumb = breadcrumbFor(node, graph);
-  const ids = descendantsOf(node.id, graph.relationships);
+  const ids = descendantsOf(node.id, graph.relationships, graph.nodes);
   const actions = graph.nodes.filter((item) => ACTION_TYPES.has(item.type) && parentOf(item, graph.relationships, graph.nodes)?.id === node.id);
   const sessions = graph.sessions.filter((session) => session.nodeId === node.id && isSupportedEngagementRecord(session)).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
   const totalGross = aggregateGrossSeconds(sessions);
@@ -127,7 +127,7 @@ export default function ExplorePage({ graph, initialNode = null, onCreate, onOpe
   const scopedChildren = useMemo(() => query.trim() && current ? searchNodes(graph, query, current.id).filter((node) => node.id !== current.id) : children.filter((node) => (node.title + " " + (node.description ?? "")).toLowerCase().includes(query.toLowerCase())), [children, current, graph, query]);
   const activity = current?.type === "activity" ? current : null;
   const record = current && !["life_area", "subject", "pursuit", "project", "activity"].includes(current.type) ? current : null;
-   const currentDescendants = current ? descendantsOf(current.id, graph.relationships) : new Set<string>();
+   const currentDescendants = current ? descendantsOf(current.id, graph.relationships, nodes) : new Set<string>();
   const networkNodes = current
     ? (query.trim() ? scopedChildren : nodes.filter((node) => currentDescendants.has(node.id) && node.id !== current.id))
     : [];
