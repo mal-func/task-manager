@@ -11,10 +11,8 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-pytest.importorskip("app.domains.events.models")
 from app.database import Base
 import app.models  # noqa: F401 - register shared FK targets
-from app.domains.events.models import DomainEvent
 from app.domains.tracking import service
 from app.domains.tracking.models import UserTrackingState
 from app.domains.tracking.schemas import SessionStart
@@ -23,6 +21,9 @@ from app.models import MemoryNode, User
 
 @pytest.mark.asyncio
 async def test_tracking_producers_persist_to_canonical_domain_events_table():
+    pytest.importorskip("app.domains.events.models")
+    from app.domains.events.models import DomainEvent
+
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
