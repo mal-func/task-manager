@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ApiError } from "@/api";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Compass, Home, Inbox, Search, X } from "lucide-react";
 import HomePage from "./HomePage";
@@ -38,6 +39,7 @@ function CreateDialog({ type, parent, areas, nodes, onClose, onSave, pending }: 
 
 export default function WorkspacePage() {
   const query = useHierarchy();
+  const [searchParams] = useSearchParams();
   const client = useQueryClient();
   const [view, setView] = useState<WorkspaceView>("home");
   const [globalQuery, setGlobalQuery] = useState("");
@@ -72,6 +74,16 @@ export default function WorkspacePage() {
     const permissionDenied = query.error instanceof ApiError && query.error.statusCode === 403;
     return <div className="mx-auto max-w-xl p-10 text-center"><h1 className="font-[Manrope] text-xl font-bold text-[#354137]">{permissionDenied ? "You don't have access to this workspace" : "Couldn't load your memory"}</h1><p className="mt-2 text-sm text-[#92998f]">{permissionDenied ? "Your account does not have permission to read these records. Ask an administrator to review your access." : "Your records are unchanged. Try loading them again."}</p>{!permissionDenied && <button onClick={() => query.refetch()} className="mt-4 rounded-lg bg-[#506b59] px-4 py-2 text-xs font-semibold text-white">Retry</button>}</div>;
   }
+
+  useEffect(() => {
+    const nodeId = searchParams.get("nodeId");
+    if (!nodeId || !graph) return;
+    const node = graph.nodes.find((item) => item.id === nodeId);
+    if (node) {
+      setInitialNode(node);
+      setView("explore");
+    }
+  }, [graph, searchParams]);
 
   const currentGraph = graph;
   function openNode(node: HierarchyNode) { const target = ["action", "task"].includes(node.type) ? currentGraph.nodes.find((candidate) => candidate.type === "activity" && currentGraph.relationships.some((edge) => edge.type === "part of" && edge.sourceId === node.id && edge.targetId === candidate.id)) ?? node : node; setInitialNode(target); setView("explore"); }
