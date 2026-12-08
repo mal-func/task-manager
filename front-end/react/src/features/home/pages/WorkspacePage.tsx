@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ApiError } from "@/api";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -39,7 +39,7 @@ function CreateDialog({ type, parent, areas, nodes, onClose, onSave, pending }: 
 
 export default function WorkspacePage() {
   const query = useHierarchy();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const client = useQueryClient();
   const [view, setView] = useState<WorkspaceView>("home");
   const [globalQuery, setGlobalQuery] = useState("");
@@ -47,6 +47,9 @@ export default function WorkspacePage() {
   const [initialNode, setInitialNode] = useState<HierarchyNode | null>(null);
   const graph = query.data;
   const areas = useMemo(() => graph ? lifeAreas(graph) : [], [graph]);
+  const routeNode = graph?.nodes.find((node) => node.id === searchParams.get("nodeId")) ?? null;
+  const activeView = routeNode ? "explore" : view;
+  const activeNode = routeNode ?? initialNode;
   const create = useMutation({
     mutationFn: async (input: { type: CreateType; title: string; description: string; parentId: string; category: string }) => {
       const parent = graph?.nodes.find((node) => node.id === input.parentId);
@@ -61,6 +64,7 @@ export default function WorkspacePage() {
       setCreateState(null);
       setInitialNode(node);
       setView("explore");
+      if (searchParams.has("nodeId")) setSearchParams({});
     },
   });
   const assign = useMutation({
@@ -75,30 +79,20 @@ export default function WorkspacePage() {
     return <div className="mx-auto max-w-xl p-10 text-center"><h1 className="font-[Manrope] text-xl font-bold text-[#354137]">{permissionDenied ? "You don't have access to this workspace" : "Couldn't load your memory"}</h1><p className="mt-2 text-sm text-[#92998f]">{permissionDenied ? "Your account does not have permission to read these records. Ask an administrator to review your access." : "Your records are unchanged. Try loading them again."}</p>{!permissionDenied && <button onClick={() => query.refetch()} className="mt-4 rounded-lg bg-[#506b59] px-4 py-2 text-xs font-semibold text-white">Retry</button>}</div>;
   }
 
-  useEffect(() => {
-    const nodeId = searchParams.get("nodeId");
-    if (!nodeId || !graph) return;
-    const node = graph.nodes.find((item) => item.id === nodeId);
-    if (node) {
-      setInitialNode(node);
-      setView("explore");
-    }
-  }, [graph, searchParams]);
-
   const currentGraph = graph;
-  function openNode(node: HierarchyNode) { const target = ["action", "task"].includes(node.type) ? currentGraph.nodes.find((candidate) => candidate.type === "activity" && currentGraph.relationships.some((edge) => edge.type === "part of" && edge.sourceId === node.id && edge.targetId === candidate.id)) ?? node : node; setInitialNode(target); setView("explore"); }
+  function openNode(node: HierarchyNode) { const target = ["action", "task"].includes(node.type) ? currentGraph.nodes.find((candidate) => candidate.type === "activity" && currentGraph.relationships.some((edge) => edge.type === "part of" && edge.sourceId === node.id && edge.targetId === candidate.id)) ?? node : node; setInitialNode(target); setView("explore"); if (searchParams.has("nodeId")) setSearchParams({}); }
   const nav = [{ id: "home" as const, label: "Home", icon: Home }, { id: "explore" as const, label: "Explore", icon: Compass }, { id: "inbox" as const, label: "Inbox", icon: Inbox }];
   return <div className="min-h-[calc(100vh-4rem)] bg-[#f8f9f6] text-[#303a32]">
     <header className="sticky top-16 z-20 border-b border-[#e9ece6] bg-white/95 px-5 py-3 backdrop-blur sm:px-8">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
-        <nav aria-label="PerOSna workspace" className="flex items-center gap-1 rounded-lg bg-[#f3f5f1] p-1">{nav.map(({ id, label, icon: Icon }) => <button key={id} onClick={() => { setView(id); setInitialNode(null); }} aria-current={view === id ? "page" : undefined} className={`inline-flex h-8 items-center gap-2 rounded-md px-3 text-xs ${view === id ? "bg-white font-semibold text-[#4f654f] shadow-sm" : "text-[#899187] hover:text-[#4f654f]"}`}><Icon size={14}/>{label}</button>)}</nav>
+        <nav aria-label="PerOSna workspace" className="flex items-center gap-1 rounded-lg bg-[#f3f5f1] p-1">{nav.map(({ id, label, icon: Icon }) => <button key={id} onClick={() => { setView(id); setInitialNode(null); if (searchParams.has("nodeId")) setSearchParams({}); }} aria-current={activeView === id ? "page" : undefined} className={`inline-flex h-8 items-center gap-2 rounded-md px-3 text-xs ${view === id ? "bg-white font-semibold text-[#4f654f] shadow-sm" : "text-[#899187] hover:text-[#4f654f]"}`}><Icon size={14}/>{label}</button>)}</nav>
         <div className="ml-auto flex items-center gap-2"><label className="flex h-9 w-[min(42vw,290px)] items-center gap-2 rounded-lg border border-[#e9ece6] px-3 text-[#92998f]"><Search size={14}/><input value={globalQuery} onFocus={() => setView("search")} onChange={(event) => { setGlobalQuery(event.target.value); setView("search"); }} placeholder="Search anything…" aria-label="Search all PerOSna" className="w-full bg-transparent text-xs text-[#354137] outline-none"/></label><button onClick={() => setCreateState({ type: "activity" })} className="h-9 rounded-lg bg-[#506b59] px-3 text-xs font-semibold text-white">+ Quick add</button></div>
       </div>
     </header>
-    {view === "home" && <HomePage graph={graph} onExplore={(node) => { setInitialNode(node ?? null); setView("explore"); }} onCreate={(type, parent) => setCreateState({ type, parent })}/>}
-    {view === "explore" && <ExplorePage key={initialNode?.id ?? "root"} graph={graph} initialNode={initialNode} onCreate={(type, parent) => setCreateState({ type, parent })} onOpenNode={openNode}/>}
-    {view === "search" && <SearchPage graph={graph} query={globalQuery} onQueryChange={setGlobalQuery} onOpen={(node) => { setGlobalQuery(""); openNode(node); }}/>}
-    {view === "inbox" && <InboxPage graph={graph} onOpen={openNode} onAssign={(node, parent) => assign.mutate({ node, parent })}/>}
+    {activeView === "home" && <HomePage graph={graph} onExplore={(node) => { setInitialNode(node ?? null); setView("explore"); }} onCreate={(type, parent) => setCreateState({ type, parent })}/>}
+    {activeView === "explore" && <ExplorePage key={activeNode?.id ?? "root"} graph={graph} initialNode={activeNode} onCreate={(type, parent) => setCreateState({ type, parent })} onOpenNode={openNode}/>}
+    {activeView === "search" && <SearchPage graph={graph} query={globalQuery} onQueryChange={setGlobalQuery} onOpen={(node) => { setGlobalQuery(""); openNode(node); }}/>}
+    {activeView === "inbox" && <InboxPage graph={graph} onOpen={openNode} onAssign={(node, parent) => assign.mutate({ node, parent })}/>}
     {createState && <CreateDialog type={createState.type} parent={createState.parent} areas={areas} nodes={graph.nodes} pending={create.isPending} onClose={() => setCreateState(null)} onSave={(input) => create.mutate({ ...input, type: createState.type, parentId: createState.parent?.id ?? input.parentId })}/>}
   </div>;
 }
