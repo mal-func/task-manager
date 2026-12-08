@@ -18,7 +18,7 @@ services:
       ALLOW_SELF_REGISTRATION: ${ALLOW_SELF_REGISTRATION:-false}
 
   reminder-worker:
-    image: ${BACKEND_IMAGE_FASTAPI:?BACKEND_IMAGE_FASTAPI is required}:${BACKEND_VERSION:?${BACKEND_VERSION is required}}
+    image: ${BACKEND_IMAGE_FASTAPI:?BACKEND_IMAGE_FASTAPI is required}:${BACKEND_VERSION:?BACKEND_VERSION is required}
     command: ["python", "-m", "app.workers.reminder_worker"]
     restart: unless-stopped
     environment:
