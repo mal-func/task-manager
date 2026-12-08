@@ -35,6 +35,8 @@ export interface EngagementRecord {
   status?: "focus" | "background" | "paused" | "completed";
   currentStateSince?: string | null;
   grossTrackedSeconds?: number;
+  currentStateElapsedSeconds?: number;
+  asOf?: string;
 }
 export interface HierarchyGraph {
   nodes: HierarchyNode[];
