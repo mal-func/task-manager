@@ -18,7 +18,6 @@ export const trackingApi={
  complete:(id:string)=>apiClient.post<{sessionId:string;transition:"complete"}>(`/tracking/sessions/${id}/complete`,{},options()),
  correct:(id:string,payload:{segments:Array<{mode:SessionMode;startedAt:string;endedAt:string}>;reason:string})=>apiClient.post<{sessionId:string;corrected:true}>(`/tracking/sessions/${id}/correct`,{segments:payload.segments.map(s=>({mode:s.mode,started_at:s.startedAt,ended_at:s.endedAt})),reason:payload.reason},options()),
  review:(id:string)=>apiClient.post<{sessionId:string;reviewed:true}>(`/tracking/sessions/${id}/review`,{},options()),
- currentFocusGroup:()=>apiClient.get<{focusGroup:FocusGroup|null}>("/tracking/focus-groups/current"),
  createFocusGroup:(title:string)=>apiClient.post<{focusGroupId:string}>("/tracking/focus-groups",{title},options()),
  addToFocusGroup:(groupId:string,sessionId:string)=>apiClient.post<{focusGroupId:string;sessionIds:string[]}>(`/tracking/focus-groups/${groupId}/members`,{session_ids:[sessionId]},options()),
  removeFromFocusGroup:(groupId:string,sessionId:string)=>apiClient.delete<{focusGroupId:string;sessionId:string;removed:true}>(`/tracking/focus-groups/${groupId}/members/${sessionId}`),
