@@ -184,7 +184,9 @@ async def update_schedule(
         item.status = changes["status"]
     item.updated_at = utc_now()
     event_type = (
-        "availability_updated" if item.schedule_kind == "availability"
+        "availability_cancelled" if item.schedule_kind == "availability" and item.status == "cancelled"
+        else "schedule_cancelled" if item.status == "cancelled"
+        else "availability_updated" if item.schedule_kind == "availability"
         else "deadline_changed" if "deadline_at" in changes
         else "rescheduled" if set(changes).intersection({
             "planned_start_at", "planned_end_at", "planned_start_date", "planned_end_date"
