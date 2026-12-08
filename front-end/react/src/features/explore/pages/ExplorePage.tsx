@@ -76,7 +76,7 @@ function NetworkView({ nodes, graph, onOpen }: { nodes: HierarchyNode[]; graph: 
   const byId = new Map(positions.map((item) => [item.node.id, item]));
   const links = graph.relationships.filter((edge) => byId.has(edge.sourceId) && byId.has(edge.targetId));
 
-  return <div className="overflow-hidden rounded-xl border border-[#e8ece5] bg-white">
+  return <section role="group" aria-label="Node-centered hierarchy network" className="overflow-hidden rounded-xl border border-[#e8ece5] bg-white">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eef1eb] px-4 py-3">
       <div>
         <span className="block text-xs font-semibold text-[#536650]">Node-centered network</span>
@@ -122,7 +122,7 @@ function NetworkView({ nodes, graph, onOpen }: { nodes: HierarchyNode[]; graph: 
       <span className="inline-flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-sm border border-[#cbd9c8] bg-[#fbfcfa]"/>Connected items</span>
       <span className="inline-flex items-center gap-2"><i className="h-px w-5 bg-[#8fa98b]"/>Cross-area relationships</span>
     </div>
-  </div>;
+  </section>;
 }
 
 function Chronology({ nodes, sessions, onOpen }: { nodes: HierarchyNode[]; sessions: EngagementRecord[]; onOpen: (node: HierarchyNode) => void }) {
