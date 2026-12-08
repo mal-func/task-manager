@@ -87,6 +87,14 @@ async def test_active_tracking_recovers_after_engine_and_session_restart(tmp_pat
         assert state["sessions"][0]["id"] == session_id
         assert state["sessions"][0]["status"] == "focus"
         assert state["sessions"][0]["currentStateElapsedSeconds"] == 25 * 60
+        assert state["serverNow"] == (started_at + timedelta(minutes=25)).isoformat()
+        assert state["sessions"][0]["segments"] == [{
+            "id": state["sessions"][0]["segments"][0]["id"],
+            "sessionId": session_id,
+            "mode": "focus",
+            "startedAt": started_at.isoformat(),
+            "endedAt": None,
+        }]
         assert metrics["focusSeconds"] == 25 * 60
         assert metrics["grossTrackedSeconds"] == 25 * 60
         assert metrics["uniqueElapsedSeconds"] == 25 * 60
