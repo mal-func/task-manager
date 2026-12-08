@@ -70,6 +70,9 @@ async def test_scoped_planned_timeline_excludes_proposed_availability_and_includ
         schedule_ids = {item["id"] for item in result["schedules"]}
         assert schedule_ids == {schedule_id}
         assert availability_id not in schedule_ids
+        unscoped = await reconstruct_planning_timeline(db, owner_id, left, right)
+        assert {item["id"] for item in unscoped["schedules"]} == {schedule_id}
+        assert all(item["id"] != availability_id for item in unscoped["schedules"])
         assert result["occurrences"][0]["id"] == occurrence_id
 
     await engine.dispose()
