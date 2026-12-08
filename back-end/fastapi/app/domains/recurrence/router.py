@@ -196,6 +196,17 @@ async def update_rule(
                 if not still_matches or occurrence.occurrence_key != occurrence_key_for(rule, day):
                     occurrence.status = "dismissed"
                     occurrence.updated_at = now
+                    await record_event(
+                        db,
+                        owner_id=user.id,
+                        event_type="occurrence_dismissed",
+                        entity_type="task_occurrence",
+                        entity_id=occurrence.id,
+                        node_id=occurrence.node_id,
+                        occurrence_id=occurrence.id,
+                        occurred_at=now,
+                        metadata={"reason": "recurrence_rule_modified"},
+                    )
                 elif occurrence.scheduled_start_at is not None:
                     occurrence_start = occurrence.scheduled_start_at
                     if occurrence_start.tzinfo is None:
@@ -231,18 +242,20 @@ async def set_rule_status(rule_id: str, owner_id: str, status: str, db: AsyncSes
         raise HTTPException(404, detail=("NOT_FOUND", "Recurrence rule not found."))
     if rule.status == "ended" and status != "ended":
         raise HTTPException(409, detail=("RULE_ENDED", "An ended recurrence rule cannot be resumed."))
+    previous_status = rule.status
     rule.status = status
     rule.updated_at = utc_now()
-    await record_event(
-        db,
-        owner_id=owner_id,
-        event_type="recurrence_modified",
-        entity_type="recurrence_rule",
-        entity_id=rule.id,
-        node_id=rule.node_id,
-        occurred_at=rule.updated_at,
-        metadata={"status": status},
-    )
+    if previous_status != status:
+        await record_event(
+            db,
+            owner_id=owner_id,
+            event_type="recurrence_modified",
+            entity_type="recurrence_rule",
+            entity_id=rule.id,
+            node_id=rule.node_id,
+            occurred_at=rule.updated_at,
+            metadata={"previousStatus": previous_status, "status": status},
+        )
     await db.commit()
     await db.refresh(rule)
     return success({"rule": rule_data(rule)})
@@ -285,6 +298,7 @@ async def list_occurrences(
         # Another request materialized the same rule/date key first; the unique
         # constraint makes that race harmless, so reload the committed instances.
         await db.rollback()
+        created_occurrences = []
         rules = list(await db.scalars(rules_query))
     generation_time = utc_now()
     for occurrence in created_occurrences:
