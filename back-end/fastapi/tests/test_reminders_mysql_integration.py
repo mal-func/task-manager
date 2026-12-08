@@ -14,7 +14,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.database import Base
 from app.domains.planning.models import PlanningSchedule
 from app.domains.recurrence.models import RecurrenceRule, TaskOccurrence
-from app.domains.reminders.models import Reminder, ReminderRequest
+from app.domains.reminders.models import InAppNotification, Reminder, ReminderDelivery, ReminderRequest
+from app.domains.reminders.providers import InAppReminderProvider
+from app.domains.reminders.service import deliver_due_reminders
 from app.domains.reminders.service import (
     IdempotencyKeyReuseError,
     create_reminder,
@@ -39,6 +41,8 @@ async def mysql_sessions():
         TaskOccurrence.__table__,
         Reminder.__table__,
         ReminderRequest.__table__,
+        ReminderDelivery.__table__,
+        InAppNotification.__table__,
     ]
     async with engine.begin() as connection:
         created_tables = await connection.run_sync(
@@ -182,3 +186,65 @@ async def test_mysql_concurrent_snooze_retry_only_advances_one_revision(mysql_se
                 idempotency_key=key,
                 request_hash=request_payload_hash({"reminder_id": reminder_id, "payload": {"snooze_until": "different"}}),
             )
+
+
+async def run_worker_session(factory, provider):
+    async with factory() as db:
+        return await deliver_due_reminders(db, provider=provider, batch_size=10)
+
+
+@pytest.mark.asyncio
+async def test_mysql_two_workers_skip_locked_claim_delivers_once(mysql_sessions):
+    """Two independent worker sessions contend for one due reminder."""
+    owner_id, schedule_id, _start = await seed_schedule(mysql_sessions)
+    fire_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    async with mysql_sessions() as db:
+        reminder = await create_reminder(
+            db, owner_id, {"schedule_id": schedule_id, "fire_at": fire_at}
+        )
+        await db.commit()
+        reminder_id = reminder.id
+
+    class BlockingInAppProvider:
+        channel = "in_app"
+
+        def __init__(self):
+            self.started = asyncio.Event()
+            self.release = asyncio.Event()
+            self.calls = 0
+            self.delegate = InAppReminderProvider()
+
+        async def deliver(self, db, reminder, delivery_key, payload, now):
+            self.calls += 1
+            self.started.set()
+            await self.release.wait()
+            return await self.delegate.deliver(db, reminder, delivery_key, payload, now)
+
+    provider = BlockingInAppProvider()
+    worker_one = asyncio.create_task(run_worker_session(mysql_sessions, provider))
+    try:
+        await asyncio.wait_for(provider.started.wait(), timeout=10)
+        # Worker one is inside provider delivery while retaining its InnoDB row lock.
+        worker_two = await asyncio.wait_for(
+            run_worker_session(mysql_sessions, provider), timeout=10
+        )
+        assert worker_two["examined"] == 0
+    finally:
+        provider.release.set()
+
+    worker_one_result = await asyncio.wait_for(worker_one, timeout=10)
+    assert worker_one_result["delivered"] == 1
+    assert provider.calls == 1
+
+    async with mysql_sessions() as db:
+        reminder = await db.get(Reminder, reminder_id)
+        delivery = await db.scalar(select(ReminderDelivery).where(
+            ReminderDelivery.reminder_id == reminder_id
+        ))
+        notifications = list(await db.scalars(select(InAppNotification).where(
+            InAppNotification.reminder_id == reminder_id
+        )))
+        assert reminder.status == "delivered"
+        assert delivery.status == "delivered"
+        assert delivery.attempts == 1
+        assert len(notifications) == 1
