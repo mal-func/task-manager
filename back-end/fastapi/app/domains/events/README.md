@@ -10,7 +10,7 @@ Events are immutable. Corrections are new events (normally `session_corrected`) 
 - `GET /events/{entity_type}/{entity_id}?from=&to=&limit=&offset=`: events for one entity.
 - `GET /events/{entity_type}/{entity_id}/history`: compatibility alias.
 - `GET /timeline/actual?from=&to=&timezone=`: actual tracking segments, concurrent overlaps, transitions and derived unassigned intervals; `timezone` is a validated IANA display timezone (defaults to UTC), while instants remain UTC.
-- `GET /timeline/planned?from=&to=&scopeNodeId=&includeUnscheduled=`: planning schedules and recurrence occurrences.
+- `GET /timeline/planned?from=&to=&scopeNodeId=&includeUnscheduled=`: planning schedules (including user-level availability) and recurrence occurrences.
 - `GET /timeline/contextual/{node_id}?from=&to=`: lifecycle/engagement events for the node and primary descendants.
 
 All time ranges are half-open `[from,to)`, require offset-aware ISO-8601 instants, and are normalized to UTC. Results are always user-scoped. Contextual descendant traversal follows only explicit `part of` / `contains` hierarchy edges; `related to` and other cross-links are deliberately excluded.
@@ -29,8 +29,8 @@ Tracking producers call `record_event` from their owning transaction for session
 | Event ordering | Queries order by `occurred_at, id`; `recorded_at` is retained separately for audit | Implemented |
 | User isolation | Every event query includes authenticated `owner_id`; entity and contextual queries are owner-scoped | Implemented |
 | Tracking producer | Tracking workstream calls `record_event` for session transitions, inactivity review, focus-group creation/closure and member additions/removals | Implemented in tracking workstream; canonical vocabulary listed in `event_types.py` |
-| Planning producer | Schedule create/update/cancel and deadline changes must call `record_event` in the same transaction | Awaiting planning workstream |
-| Recurrence producer | Rule changes, occurrence generation, skip/complete/reschedule must call `record_event` in the same transaction | Awaiting recurrence workstream |
+| Planning producer | Schedule create/update/cancel, deadline changes and availability lifecycle call `record_event` in the same transaction | Implemented in integration branch |
+| Recurrence producer | Rule changes, occurrence generation, overdue, skip/complete/dismiss/reschedule call `record_event` in the same transaction | Implemented in integration branch |
 | Actual timeline | Authoritative tracking segments plus correction overlays; overlapping Focus/Background intervals are preserved; unassigned time is the complement of assigned intervals | Implemented; runtime requires tracking domain |
 | Pauses and open intervals | Per-session gaps and paused projection are returned separately; open segments are clipped at `as_of` | Implemented; runtime requires tracking domain |
 | Historical correction audit | Canonical correction events remain in event history; corrected segments replace effective intervals without deleting source events | Implemented subject to tracking correction contract |
@@ -73,4 +73,11 @@ Call this before the owning transaction commits. The recorder deliberately does 
 
 ### Test evidence
 
-The suite includes recorder idempotency (including mismatched-key rejection) and owner-isolation checks, append-only mutation rejection, event timestamp validation, interval union/complement and unknown-tracking-boundary regression tests, and integration tests against the actual Agent 1 tracking models plus canonical recorder and Agent 2 planning/recurrence models plus canonical recorder. Cross-domain integration tests use `pytest.importorskip` only when the corresponding producer model package is not on the selected base; they execute against the real ORM models when those dependencies are present. The planning integration test verifies that proposed null-node `availability` rows are excluded from scoped planned chronology under the v1 baseline (accepted schedule kinds are `period`, `time_block`, and `deadline`). The planning calendar must apply the same exclusion; availability remains a proposed extension pending product approval. CI results are authoritative for the current branch head.
+The suite includes recorder idempotency (including mismatched-key rejection) and owner-isolation checks, append-only mutation rejection, event timestamp validation, interval union/complement and unknown-tracking-boundary regression tests, and integration tests against the actual Agent 1 tracking models plus canonical recorder and Agent 2 planning/recurrence models plus canonical recorder. Cross-domain integration tests use `pytest.importorskip` only when the corresponding producer model package is not on the selected base; they execute against the real ORM models when those dependencies are present. The planning integration test verifies that null-node `availability` rows appear in both scoped and unscoped planned chronology. Availability is a confirmed user-level schedule kind, independent of the selected hierarchy node and excluded from reminder targets. CI results are authoritative for the current branch head.
+
+
+## Integrated producer and migration status
+
+The release-candidate branch wires planning and recurrence mutations to the shared recorder in their owning database transactions. The integration migration is `0004_perosna_domains`; it provisions `domain_events` together with tracking, planning, recurrence and reminder tables. The application and Alembic metadata import all domain models, and all domain routers are registered under `/api/v1`.
+
+The recorder performs a locking/current read only after a unique-key insert race, avoiding stale consistent-read snapshots under MySQL REPEATABLE READ without introducing unnecessary gap locks on the initial lookup.
