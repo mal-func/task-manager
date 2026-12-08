@@ -38,9 +38,9 @@ describe("ExplorePage", () => {
     render(<ExplorePage graph={graph} initialNode={graph.nodes[2]} onCreate={onCreate}/>);
     expect(screen.getByText("Where you left off")).toBeInTheDocument();
     expect(screen.getByText("Compare models")).toBeInTheDocument();
-    expect(screen.getByText(/\d+m tracked/)).toBeInTheDocument();
-    expect(screen.getByText("Paused · 30m")).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Activity summary" })).toHaveTextContent(/1h \d+m/);
+    expect(screen.getByText("Focus · 10m in current focus state")).toBeInTheDocument();
+    expect(screen.getByText("Paused · 30m gross tracked")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Activity summary" })).toHaveTextContent("Unavailable");
     fireEvent.click(screen.getByRole("button", { name: /Add action/i }));
     expect(onCreate).toHaveBeenCalledWith("action", graph.nodes[2]);
   });
