@@ -296,3 +296,16 @@ Idempotency keys should be used for retryable client transitions. Duplicate requ
 7. Only then schedule a later cleanup migration.
 
 Important: legacy accumulatedSeconds alone cannot reconstruct the exact historical distribution of pauses. Do not fabricate timestamps for missing intervals. Preserve aggregate legacy totals as a migration baseline or explicit legacy adjustment until new segment-based tracking begins.
+
+
+## Implementation status: release candidate
+
+This document remains the design rationale; the executable schema is Alembic revision `0004_perosna_domains` (down revision `0003_session_timer_state`) on `integration/perosna-release-candidate`.
+
+The implementation uses `tracking_session_state` as the sole current-state projection rather than duplicating a second current-status column on `memory_sessions`. The supporting tables are `tracking_session_segments`, `tracking_focus_groups`, `tracking_focus_group_memberships`, `user_tracking_state`, and `tracking_session_corrections`. Corrections are append-only overlays; original segment rows remain unchanged.
+
+The migration also creates `domain_events`, `planning_schedules`, `recurrence_rules`, `task_occurrences`, `reminders`, `reminder_deliveries`, `in_app_notifications`, and `reminder_requests`. Domain events are written through the shared transactional recorder. Planning and recurrence lifecycle events are inserted in the same transaction as the state mutation.
+
+The confirmed `availability` schedule kind is user-level (`nodeId` nullable), requires a complete date-only or timed window, and is not a reminder target. It appears in scoped and unscoped calendar/timeline results without being assigned to a hierarchy node.
+
+Alembic metadata imports all domain model modules, and FastAPI registers tracking, planning, recurrence, events, timeline, and reminders routers under `/api/v1`. The migration is deliberately additive: it does not replace legacy memory tables or delete legacy timer columns.
