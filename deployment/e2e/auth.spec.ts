@@ -37,7 +37,7 @@ test.describe("Login", () => {
     await page.getByRole("button", { name: "Sign In" }).click();
 
     await page.waitForURL("**/dashboard");
-    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What are you spending time on?" })).toBeVisible();
     // Confirms the session is real, not just a client-side route change —
     // the profile menu reads the actual authenticated user's name.
     await expect(page.getByText(user.name)).toBeVisible();
@@ -59,7 +59,7 @@ test.describe("Login", () => {
 
     await page.reload();
 
-    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What are you spending time on?" })).toBeVisible();
   });
 });
 
