@@ -22,7 +22,7 @@ TaskOccurrence = recurrence_models.TaskOccurrence
 
 
 @pytest.mark.asyncio
-async def test_scoped_planned_timeline_includes_user_availability_and_occurrences():
+async def test_scoped_planned_timeline_excludes_proposed_availability_and_includes_occurrences():
     from app.domains.timeline.planning_timeline import reconstruct_planning_timeline
 
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
@@ -65,10 +65,8 @@ async def test_scoped_planned_timeline_includes_user_availability_and_occurrence
             db, owner_id, left, right, scope_node_id=node_id
         )
         schedule_ids = {item["id"] for item in result["schedules"]}
-        assert schedule_ids == {schedule_id, availability_id}
+        assert schedule_ids == {schedule_id}
+        assert availability_id not in schedule_ids
         assert result["occurrences"][0]["id"] == occurrence_id
-        availability = next(item for item in result["schedules"] if item["id"] == availability_id)
-        assert availability["nodeId"] is None
-        assert availability["scheduleKind"] == "availability"
 
     await engine.dispose()
