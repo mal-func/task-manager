@@ -23,7 +23,7 @@ echo "==> Applying migrations and seed data before application startup..."
 # Running the one-off migration job starts MySQL and waits for its health
 # check. The API and reminder worker are intentionally not started until
 # the schema and initial admin are ready.
-docker compose "${COMPOSE_FILES[@]}" run --rm migrate
+docker compose "${COMPOSE_FILES[@]}" run --build --rm migrate
 
 echo "==> Building and starting the ${CDIS_BACKEND:-fastapi} stack..."
 docker compose "${COMPOSE_FILES[@]}" up -d --build
