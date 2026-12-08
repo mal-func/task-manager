@@ -15,7 +15,7 @@ from app.database import Base
 import app.models  # noqa: F401 - register shared FK targets
 from app.domains.tracking import service
 from app.domains.tracking.models import UserTrackingState
-from app.domains.tracking.schemas import SessionStart
+from app.domains.tracking.schemas import HistoricalSegment, SessionCorrection, SessionStart, ResumeSession
 from app.models import MemoryNode, User
 
 
@@ -68,6 +68,53 @@ async def test_tracking_producers_persist_to_canonical_domain_events_table():
             idempotency_key="canonical-inactivity-review",
             inactivity_threshold_seconds=60,
         )
+        await service.transition(
+            db, user, session_id, "pause",
+            at=started + timedelta(hours=2, minutes=1),
+        )
+        await service.transition(
+            db, user, session_id, "resume", "focus",
+            at=started + timedelta(hours=2, minutes=2),
+        )
+        await service.transition(
+            db, user, session_id, "set-mode", "background",
+            at=started + timedelta(hours=2, minutes=3),
+        )
+        await service.transition(
+            db, user, session_id, "complete",
+            at=started + timedelta(hours=2, minutes=4),
+        )
+        await service.correct_session(
+            db, user, session_id,
+            SessionCorrection(
+                reason="Canonical recorder correction coverage",
+                segments=[
+                    HistoricalSegment(
+                        mode="focus",
+                        startedAt=started,
+                        endedAt=started + timedelta(minutes=10),
+                    ),
+                    HistoricalSegment(
+                        mode="background",
+                        startedAt=started + timedelta(minutes=10),
+                        endedAt=started + timedelta(minutes=20),
+                    ),
+                ],
+            ),
+            at=started + timedelta(hours=2, minutes=5),
+            idempotency_key="canonical-correction",
+        )
+        background_session_id = await service.start_session(
+            db, user, SessionStart(mode="background", title="Background lifecycle"),
+            started + timedelta(hours=3),
+        )
+        await service.transition(
+            db, user, background_session_id, "stop",
+            at=started + timedelta(hours=3, minutes=1),
+        )
+        await service.close_focus_group(
+            db, user, group_id, started + timedelta(hours=3, minutes=2),
+        )
 
         rows = list((await db.scalars(
             select(DomainEvent)
@@ -81,10 +128,19 @@ async def test_tracking_producers_persist_to_canonical_domain_events_table():
             "focus_group_members_added",
             "focus_group_members_removed",
             "session_inactivity_reviewed",
+            "session_paused",
+            "session_resumed",
+            "session_mode_changed",
+            "session_completed",
+            "session_corrected",
+            "session_started",
+            "session_stopped",
+            "focus_group_closed",
         ]
-        assert all(row.session_id in (None, session_id) for row in rows)
+        assert all(row.event_type in TRACKING_EVENT_TYPES for row in rows)
         assert next(row for row in rows if row.event_type == "session_started").node_id == node_id
-        assert len({row.idempotency_key for row in rows if row.idempotency_key}) == 4
+        assert next(row for row in rows if row.event_type == "session_corrected").metadata_json["reason"] == "Canonical recorder correction coverage"
+        assert len({row.idempotency_key for row in rows if row.idempotency_key}) == 5
         assert await db.get(UserTrackingState, owner_id) is not None
 
     await engine.dispose()
