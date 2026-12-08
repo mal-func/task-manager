@@ -53,6 +53,14 @@ describe("ExplorePage", () => {
     expect(onCreate).toHaveBeenCalledWith("activity", graph.nodes[0]);
   });
 
+
+  it("creates a Pursuit as a second-level peer under a Life Area", () => {
+    const onCreate = vi.fn();
+    render(<ExplorePage graph={graph} initialNode={graph.nodes[0]} onCreate={onCreate}/>);
+    fireEvent.click(screen.getByRole("button", { name: "Add pursuit" }));
+    expect(onCreate).toHaveBeenCalledWith("pursuit", graph.nodes[0]);
+  });
+
   it("labels overlapping aggregate duration as gross, never unique elapsed time", () => {
     const overlapping: HierarchyGraph = {
       ...graph,
