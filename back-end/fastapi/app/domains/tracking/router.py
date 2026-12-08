@@ -204,10 +204,16 @@ async def stop(session_id: str, user: User = Depends(get_current_user), _csrf: N
 
 @router.get("/focus-groups/current")
 async def current_group(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    from .models import FocusGroup, UserTrackingState
+    from sqlalchemy import select
+    from .models import FocusGroup, TrackingSessionState, UserTrackingState
     state = await db.get(UserTrackingState, user.id)
     group = await db.get(FocusGroup, state.current_focus_group_id) if state and state.current_focus_group_id else None
     if group is None or group.ended_at is not None:
         return success({"focusGroup": None})
+    session_ids = list((await db.scalars(select(TrackingSessionState.session_id).where(
+        TrackingSessionState.owner_id == user.id,
+        TrackingSessionState.focus_group_id == group.id,
+        TrackingSessionState.status == "focus",
+    ))).all())
     return success({"focusGroup": {"id": group.id, "title": group.title,
-        "startedAt": group.started_at.isoformat()}})
+        "startedAt": group.started_at.isoformat(), "sessionIds": session_ids}})
