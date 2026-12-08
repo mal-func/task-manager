@@ -6,6 +6,7 @@ from app.database import Base
 import app.models  # noqa: F401
 from app.models import MemoryNode, MemorySession, User
 tracking_models = pytest.importorskip("app.domains.tracking.models", reason="tracking workstream has not landed on this base")
+TrackingCorrection = tracking_models.TrackingCorrection
 TrackingSegment = tracking_models.TrackingSegment
 UserTrackingState = tracking_models.UserTrackingState
 from app.domains.timeline.actual_timeline import reconstruct_actual_timeline
@@ -40,17 +41,29 @@ async def test_actual_timeline_keeps_concurrent_sessions_overlapping_and_derives
                 mode="background", started_at=at(9, 30), ended_at=at(10, 30)),
             UserTrackingState(user_id=owner_id, tracking_started_at=at(8), revision=0),
         ])
+        db.add(TrackingCorrection(id=str(uuid4()), owner_id=owner_id, session_id=session_ids[0],
+            reason="Correct mistaken start and end", segments_json=[{
+                "mode": "focus", "startedAt": at(9, 15).isoformat(), "endedAt": at(10, 15).isoformat(),
+            }], corrected_at=at(11)))
         await record_event(db, owner_id=owner_id, event_type="session_started",
             entity_type="session", entity_id=session_ids[0], session_id=session_ids[0],
             node_id=node_ids[0], occurred_at=at(9), idempotency_key="timeline-start-1")
+        await record_event(db, owner_id=owner_id, event_type="session_corrected",
+            entity_type="session", entity_id=session_ids[0], session_id=session_ids[0],
+            node_id=node_ids[0], occurred_at=at(11), metadata={"reason": "Correct mistaken start and end"},
+            idempotency_key="timeline-correction-1")
         await db.commit()
         result = await reconstruct_actual_timeline(db, owner_id, at(8), at(12), as_of=at(12), timezone_name="Asia/Kolkata")
         assert result["timezone"] == "Asia/Kolkata"
-        assert [event["eventType"] for event in result["events"]] == ["session_started"]
+        assert [event["eventType"] for event in result["events"]] == ["session_started", "session_corrected"]
+        assert result["events"][1]["occurredAt"] == at(11).isoformat().replace("+00:00", "Z")
         assert len(result["intervals"]) == 2
+        corrected = next(item for item in result["intervals"] if item["sessionId"] == session_ids[0])
+        assert corrected["start"] == at(9, 15).isoformat().replace("+00:00", "Z")
+        assert corrected["end"] == at(10, 15).isoformat().replace("+00:00", "Z")
         assert {item["mode"] for item in result["intervals"]} == {"focus", "background"}
         assert result["unassignedIntervals"] == [
-            {"start": at(8).isoformat().replace("+00:00", "Z"), "end": at(9).isoformat().replace("+00:00", "Z")},
+            {"start": at(8).isoformat().replace("+00:00", "Z"), "end": at(9, 15).isoformat().replace("+00:00", "Z")},
             {"start": at(10, 30).isoformat().replace("+00:00", "Z"), "end": at(12).isoformat().replace("+00:00", "Z")},
         ]
     await engine.dispose()
