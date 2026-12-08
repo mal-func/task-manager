@@ -10,12 +10,15 @@ const graph: HierarchyGraph = {
 };
 
 describe("InboxPage", () => {
-  it("shows unclassified items and offers a hierarchy destination", () => {
+  it("shows unclassified items and keeps unsupported primary placement disabled", () => {
     render(<InboxPage graph={graph} onOpen={vi.fn()} onAssign={vi.fn()}/>);
     expect(screen.getByRole("heading", { name: "Inbox" })).toBeInTheDocument();
     expect(screen.getByText("Unsorted thought")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: /choose a place/i })).toBeInTheDocument();
-  
+    expect(screen.getByText("This record type is outside the primary hierarchy.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Place item/ })).toBeDisabled();
+  });
+
   it("offers only valid primary parents for unclassified hierarchy nodes", () => {
     const hierarchyGraph: HierarchyGraph = {
       nodes: [
@@ -41,11 +44,4 @@ describe("InboxPage", () => {
     expect(taskSelect.querySelector('option[value="activity"]')).toBeInTheDocument();
     expect(taskSelect.querySelector('option[value="area"]')).not.toBeInTheDocument();
   });
-
-  it("keeps non-hierarchy memory objects in Inbox without inventing a primary parent", () => {
-    render(<InboxPage graph={graph} onOpen={vi.fn()} onAssign={vi.fn()}/>);
-    expect(screen.getByText("This record type is outside the primary hierarchy.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Place item/ })).toBeDisabled();
-  });
-});
 });
