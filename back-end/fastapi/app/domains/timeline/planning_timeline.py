@@ -4,8 +4,6 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select, or_, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import MemoryNode, MemoryRelationship
-from app.domains.planning.models import PlanningSchedule
-from app.domains.recurrence.models import RecurrenceRule, TaskOccurrence
 
 
 def _utc(value):
@@ -47,6 +45,17 @@ async def descendant_ids(db: AsyncSession, owner_id: str, root_id: str) -> set[s
 async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at: datetime,
                                          to_at: datetime, scope_node_id: str | None = None,
                                          include_unscheduled: bool = False) -> dict:
+    # Planning and recurrence are a separate workstream. Defer these imports so
+    # this domain's package and API can be collected before Agent 2's PR is based.
+    try:
+        from app.domains.planning.models import PlanningSchedule
+        from app.domains.recurrence.models import RecurrenceRule, TaskOccurrence
+    except ImportError as exc:
+        raise RuntimeError(
+            "Planned timeline requires Agent 2's planning and recurrence models; "
+            "include PR #8 (or its equivalent) in the runtime base."
+        ) from exc
+
     left, right = _utc(from_at), _utc(to_at)
     if right <= left:
         raise ValueError("to must be later than from")
@@ -54,7 +63,7 @@ async def reconstruct_planning_timeline(db: AsyncSession, owner_id: str, from_at
     query = select(PlanningSchedule).where(PlanningSchedule.owner_id == owner_id,
         PlanningSchedule.status == "active")
     if scope_ids is not None:
-        query = query.where(PlanningSchedule.node_id.in_(scope_ids))
+        query = query.where(or_(PlanningSchedule.node_id.in_(scope_ids), PlanningSchedule.schedule_kind == "availability"))
     local_start = left.date() - timedelta(days=1)
     local_end = right.date() + timedelta(days=1)
     query = query.where(or_(
