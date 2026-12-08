@@ -6,6 +6,7 @@ import WorkspacePage from "./WorkspacePage";
 import { useHierarchy } from "@/features/hierarchy/useHierarchy";
 
 vi.mock("@/features/hierarchy/useHierarchy", () => ({ useHierarchy: vi.fn() }));
+vi.mock("@/auth", () => ({ useAuth: () => ({ user: { name: "Test User", email: "test@example.com", permissions: [] }, logout: vi.fn() }) }));
 
 const mockedUseHierarchy = vi.mocked(useHierarchy);
 
