@@ -92,7 +92,9 @@ describe("ExplorePage", () => {
   it("offers a zoomable network view", () => {
     render(<ExplorePage graph={graph} initialNode={graph.nodes[0]} onCreate={vi.fn()}/>);
     fireEvent.click(screen.getByRole("button", { name: /Network/i }));
-    expect(screen.getByText(/Connection view/)).toBeInTheDocument();
+    expect(screen.getByText(/Node-centered network/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Research current node" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Memory open network" })).toBeInTheDocument();
     expect(screen.getByText("Read paper")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
   });
