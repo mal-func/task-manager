@@ -26,6 +26,7 @@ class EventType(StrEnum):
     OCCURRENCE_DISMISSED = "occurrence_dismissed"
     OCCURRENCE_OVERDUE = "occurrence_overdue"
     OCCURRENCE_RESCHEDULED = "occurrence_rescheduled"
+    OCCURRENCE_UPDATED = "occurrence_updated"
     SESSION_STARTED = "session_started"
     SESSION_PAUSED = "session_paused"
     SESSION_RESUMED = "session_resumed"
