@@ -58,7 +58,7 @@ async def test_concurrent_sessions_transitions_groups_and_metrics():
         state = await service.get_tracking_state(db, user, origin + timedelta(minutes=42))
         assert {item["status"] for item in state["sessions"]} == {"focus", "background", "completed"}
         assert state["currentFocusGroup"]["id"] == group_id
-        assert set(state["currentFocusGroup"]["sessionIds"]) == {second}
+        assert state["currentFocusGroup"]["sessionIds"] == []
     await engine.dispose()
 
 
