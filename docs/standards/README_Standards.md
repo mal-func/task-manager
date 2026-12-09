@@ -450,7 +450,7 @@ Before submitting a change:
 7. Create a Pull Request.
 ```
 
-If CDIS has separate Git or Pull Request standards, link to those documents instead of copying the entire standard into every README.
+If the organisation has separate Git or Pull Request standards, link to those documents instead of copying the entire standard into every README.
 
 ---
 
@@ -554,13 +554,13 @@ The application is deployed using Docker.
 Build the image:
 
 ```bash
-docker build -t cdis-application .
+docker build -t example-application .
 ```
 
 Run the container:
 
 ```bash
-docker run -p 3000:3000 cdis-application
+docker run -p 3000:3000 example-application
 ```
 
 For the complete deployment process, see
@@ -630,7 +630,7 @@ Example:
 - Do not commit secrets or credentials.
 - Do not expose internal services without authorization.
 - Use environment variables or the approved secret-management system.
-- Follow CDIS security standards.
+- Follow the organisation security standards.
 - Report security vulnerabilities through the approved security process.
 
 See [Security Documentation](docs/security.md) for more information.
@@ -700,7 +700,7 @@ For internal projects:
 ```markdown
 ## License
 
-This is an internal CDIS project. Usage and distribution are subject
+This is an internal the organisation project. Usage and distribution are subject
 to applicable organizational policies.
 ```
 
@@ -717,7 +717,7 @@ Example:
 ```markdown
 ## Ownership
 
-**Team:** CDIS Platform Engineering
+**Team:** the organisation Platform Engineering
 ```
 
 This makes it easier for a new developer to know where responsibility lies.
@@ -733,7 +733,7 @@ Example:
 ```markdown
 ## Support
 
-For development or operational issues, contact the CDIS Platform
+For development or operational issues, contact the the organisation Platform
 Engineering team through the approved internal support channel.
 
 For security issues, follow the security reporting process described
@@ -893,7 +893,7 @@ The README is engineering documentation. Describe what the project actually does
 
 ### Repeating other documentation
 
-If CDIS already has a standard for Git, security, deployment, or Pull Requests, link to that standard rather than copying the complete document into every repository.
+If the organisation already has a standard for Git, security, deployment, or Pull Requests, link to that standard rather than copying the complete document into every repository.
 
 ---
 
@@ -1132,9 +1132,9 @@ See [Deployment Guide](docs/deployment.md).
 
 ---
 
-# 34. CDIS Standard
+# 34. the organisation Standard
 
-For CDIS repositories, the README should be treated as the **starting point for the project**.
+For the organisation repositories, the README should be treated as the **starting point for the project**.
 
 A developer who is new to the repository should be able to open the README and understand:
 
@@ -1168,4 +1168,4 @@ to:
 I understand the project and can start working on it.
 ```
 
-That is the standard every CDIS repository README should follow.
+That is the standard every the organisation repository README should follow.
