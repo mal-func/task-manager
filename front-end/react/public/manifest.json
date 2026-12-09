@@ -1,8 +1,8 @@
 {
-  "name": "CDIS",
-  "short_name": "CDIS",
+  "name": "perOSn",
+  "short_name": "perOSn",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff"
+  "background_color": "#f3f6f1",
+  "theme_color": "#f3f6f1"
 }
