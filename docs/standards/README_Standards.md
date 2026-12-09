@@ -1,6 +1,6 @@
 # README Standards
 
-**Applies to:** All CDIS repositories  
+**Applies to:** Repositories that adopt this documentation standard  
 **Purpose:** Define a common standard for writing repository README files.
 
 ---
@@ -80,7 +80,7 @@ The important thing is to keep the overall flow consistent.
 The README should always start with the project name.
 
 ```markdown
-# CDIS Employee Security Platform
+# Example Application
 ```
 
 Use the official project or repository name.
@@ -107,10 +107,9 @@ Example:
 ```markdown
 ## Overview
 
-CDIS Employee Security Platform is a web application used to monitor
-employee activity and identify security-related events for review.
-It provides administrators with a central dashboard for reviewing
-alerts, users, and security activity.
+Example Application helps people organise their work and review
+relevant information in one place. It provides a clear workspace for
+tracking activity, plans, and progress.
 ```
 
 A developer should be able to understand the purpose of the project without reading the rest of the README.
