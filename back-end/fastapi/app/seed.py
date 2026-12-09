@@ -1,6 +1,8 @@
 """Idempotently seed CDIS RBAC, optional admin and demo gallery records."""
 import asyncio, os
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+import hashlib
+from zoneinfo import ZoneInfo
 from uuid import NAMESPACE_URL, uuid4, uuid5
 from sqlalchemy import delete, select
 from app.database import SessionLocal
@@ -91,10 +93,11 @@ async def seed_perosna_workspace(db, user: User):
         ("strength-session", "Strength training session", 1, 55),
         ("build-feature", "Build a small app feature", 0, 35),
     ]
-    first_start = now - timedelta(days=2, hours=2)
+    first_start = None
     for index, (node_key, title, days_ago, minutes) in enumerate(history):
         started = now - timedelta(days=days_ago, hours=2 + index, minutes=minutes)
         ended = started + timedelta(minutes=minutes)
+        first_start = started if first_start is None else min(first_start, started)
         session_id = demo_id(f"session:{node_key}")
         session = await db.get(MemorySession, session_id)
         if session is None:
@@ -139,7 +142,7 @@ async def seed_perosna_workspace(db, user: User):
 
     # Upcoming planned work makes the planning/calendar views immediately useful.
     tomorrow = now + timedelta(days=1)
-    local_start = tomorrow.astimezone(__import__("zoneinfo").ZoneInfo(zone)).replace(
+    local_start = tomorrow.astimezone(ZoneInfo(zone)).replace(
         hour=18, minute=0, second=0, microsecond=0
     )
     start_utc = local_start.astimezone(timezone.utc)
@@ -163,7 +166,7 @@ async def seed_perosna_workspace(db, user: User):
                 schedule_kind=kind, timezone=zone, status="active",
                 target_duration_seconds=target_seconds,
                 idempotency_key=f"perosna-demo:{key}",
-                request_hash=demo_id(f"hash:{key}"), **fields,
+                request_hash=hashlib.sha256(f"perosna-demo:{key}".encode()).hexdigest(), **fields,
             ))
 
     recurrence_id = demo_id("recurrence:review-notes")
@@ -172,10 +175,10 @@ async def seed_perosna_workspace(db, user: User):
         db.add(RecurrenceRule(
             id=recurrence_id, owner_id=user.id, node_id=nodes["review-notes"].id,
             frequency="weekly", interval=1, by_weekday=[0, 2, 4],
-            local_time=time(19, 0), timezone=zone, start_date=today,
+            local_time="19:00:00", timezone=zone, start_date=today,
             duration_seconds=1800, reminder_offset_seconds=900, status="active",
             idempotency_key="perosna-demo:review-notes-weekly",
-            request_hash=demo_id("hash:review-notes-weekly"),
+            request_hash=hashlib.sha256(b"perosna-demo:review-notes-weekly").hexdigest(),
         ))
 
     # Record hierarchy creation events for the chronological activity feed.
