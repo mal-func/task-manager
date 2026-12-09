@@ -35,8 +35,8 @@ def demo_id(key: str) -> str:
 async def seed_perosna_workspace(db, user: User):
     """Create an idempotent, realistic PerOSna workspace for the local demo account."""
     now = datetime.now(timezone.utc)
-    today = now.astimezone(timezone.utc).date()
     zone = "Asia/Kolkata"
+    today = now.astimezone(ZoneInfo(zone)).date()
     node_specs = [
         ("learning", "life_area", "Learning & Research", "Reading, study and building skills."),
         ("health", "life_area", "Health & Movement", "Exercise, sports and recovery."),
@@ -182,13 +182,13 @@ async def seed_perosna_workspace(db, user: User):
         ))
 
     # Record hierarchy creation events for the chronological activity feed.
-    for key, node in nodes.items():
+    for index, (key, node) in enumerate(nodes.items()):
         event_id = demo_id(f"event:node-created:{key}")
         if await db.get(DomainEvent, event_id) is None:
             db.add(DomainEvent(
                 id=event_id, owner_id=user.id, event_type="node_created",
                 entity_type="node", entity_id=node.id, node_id=node.id,
-                occurred_at=now - timedelta(days=10 - len(key)),
+                occurred_at=now - timedelta(days=20 - index),
                 metadata_json={"demo": True, "nodeType": node.node_type, "title": node.title},
                 idempotency_key=f"perosna-demo:node-created:{key}",
             ))
