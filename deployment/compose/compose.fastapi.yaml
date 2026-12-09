@@ -27,6 +27,7 @@ services:
     environment:
       NODE_ENV: development
       DATABASE_URL: mysql+asyncmy://cdis:${DB_PASSWORD}@mysql:3306/cdis
+      MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
     depends_on:
       mysql:
@@ -36,6 +37,7 @@ services:
       context: ../../back-end/fastapi
     environment:
       DATABASE_URL: mysql+asyncmy://cdis:${DB_PASSWORD}@mysql:3306/cdis
+      MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
       BCRYPT_SALT_ROUNDS: 12
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-e2e-admin@example.com}
