@@ -2,8 +2,6 @@ import { useState, type SubmitEvent } from "react";
 
 import type { FieldErrors, UseFormRegister } from "react-hook-form";
 
-import { appConfig } from "@/config/appConfig";
-
 import type { LoginFormValues } from "../schemas/loginSchema";
 
 interface LoginFormProps {
@@ -14,7 +12,7 @@ interface LoginFormProps {
 }
 
 const inputBaseClasses =
-  "w-full rounded-md border bg-white py-2.5 pl-10 pr-3 text-sm text-gray-900 placeholder:text-gray-400 transition-colors " +
+  "w-full rounded-xl border bg-white py-3 pl-10 pr-3 text-sm text-gray-900 placeholder:text-gray-400 transition-colors " +
   "focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400";
 
 export function LoginForm({

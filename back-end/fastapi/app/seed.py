@@ -267,5 +267,5 @@ async def seed():
             await db.execute(delete(DemoTableRow).where(DemoTableRow.dataset_id == dataset.id))
             db.add_all([DemoTableRow(id=str(uuid4()),dataset_id=dataset.id,data=row,sort_order=i) for i,row in enumerate(table_rows(slug))])
         await db.commit()
-    print("CDIS roles, permissions, admin and demo datasets seeded.")
+    print("perOSn roles, permissions, admin and demo datasets seeded.")
 if __name__ == "__main__": asyncio.run(seed())
