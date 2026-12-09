@@ -700,7 +700,7 @@ For internal projects:
 ```markdown
 ## License
 
-This is an internal the organisation project. Usage and distribution are subject
+This is an internal project. Usage and distribution are subject
 to applicable organizational policies.
 ```
 
@@ -717,7 +717,7 @@ Example:
 ```markdown
 ## Ownership
 
-**Team:** the organisation Platform Engineering
+**Team:** Project maintainers
 ```
 
 This makes it easier for a new developer to know where responsibility lies.
@@ -733,7 +733,7 @@ Example:
 ```markdown
 ## Support
 
-For development or operational issues, contact the the organisation Platform
+For development or operational issues, contact the project maintainers
 Engineering team through the approved internal support channel.
 
 For security issues, follow the security reporting process described
@@ -1132,9 +1132,9 @@ See [Deployment Guide](docs/deployment.md).
 
 ---
 
-# 34. the organisation Standard
+# 34. Repository Standard
 
-For the organisation repositories, the README should be treated as the **starting point for the project**.
+For repositories following this standard, the README should be treated as the **starting point for the project**.
 
 A developer who is new to the repository should be able to open the README and understand:
 
@@ -1168,4 +1168,4 @@ to:
 I understand the project and can start working on it.
 ```
 
-That is the standard every the organisation repository README should follow.
+That is the standard every repository README should follow.
