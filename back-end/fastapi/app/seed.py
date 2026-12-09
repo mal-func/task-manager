@@ -76,6 +76,9 @@ async def seed_perosna_workspace(db, user: User):
         if parent_key:
             parents[key] = parent_key[0]
 
+    # Persist referenced nodes before inserting relationships, sessions or events.
+    await db.flush()
+
     for child_key, parent_key in parents.items():
         edge_id = demo_id(f"edge:{child_key}:{parent_key}")
         edge = await db.get(MemoryRelationship, edge_id)
@@ -85,6 +88,7 @@ async def seed_perosna_workspace(db, user: User):
                 source_node_id=nodes[child_key].id, target_node_id=nodes[parent_key].id,
                 relationship_type="part of", properties={"demo": True},
             ))
+    await db.flush()
 
     # Seed a small completed history so the actual timeline and activity summaries
     # are populated without leaving any timer running in the demo account.
@@ -108,6 +112,7 @@ async def seed_perosna_workspace(db, user: User):
                 accumulated_seconds=minutes * 60, break_seconds=0,
             )
             db.add(session)
+            await db.flush()
         projection = await db.get(TrackingSessionState, session_id)
         if projection is None:
             db.add(TrackingSessionState(
