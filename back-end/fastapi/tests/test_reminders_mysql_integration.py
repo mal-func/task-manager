@@ -37,7 +37,7 @@ pytestmark = pytest.mark.skipif(not MYSQL_URL, reason="MYSQL_TEST_DATABASE_URL i
 
 @pytest.fixture
 async def mysql_sessions():
-    engine = create_async_engine(MYSQL_URL, pool_size=8, max_overflow=0)
+    engine = create_async_engine(MYSQL_URL, pool_size=8, max_overflow=0, connect_args={"allow_public_key_retrieval": True})
     required_tables = [
         User.__table__,
         MemoryNode.__table__,
