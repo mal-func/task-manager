@@ -6,6 +6,7 @@ Revises: 0003_session_timer_state
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy import inspect
+from sqlalchemy.dialects import mysql
 
 revision = "0004_perosna_domains"
 down_revision = "0003_session_timer_state"
@@ -18,7 +19,25 @@ def upgrade():
     # revision 0002 does. MySQL requires FK string columns to be identical.
     bind = op.get_bind()
     users_columns = inspect(bind).get_columns("users")
-    user_id_type = next(column["type"] for column in users_columns if column["name"] == "id")
+    user_id_column = next(column for column in users_columns if column["name"] == "id")
+    user_id_type = user_id_column["type"]
+    if bind.dialect.name == "mysql":
+        # SQLAlchemy's MySQL inspector may omit a column-level collation from
+        # the reflected VARCHAR type. MySQL requires FK string columns to use
+        # the same charset/collation as the referenced users.id column.
+        details = next(
+            row for row in bind.exec_driver_sql("SHOW FULL COLUMNS FROM users").mappings()
+            if row["Field"] == "id"
+        )
+        collation = details["Collation"]
+        if collation:
+            charset = collation.split("_", 1)[0]
+            length = getattr(user_id_type, "length", 36) or 36
+            sql_type = details["Type"].lower()
+            if sql_type.startswith("char(") and not sql_type.startswith("varchar("):
+                user_id_type = mysql.CHAR(length, charset=charset, collation=collation)
+            else:
+                user_id_type = mysql.VARCHAR(length, charset=charset, collation=collation)
 
     op.create_table(
         "tracking_focus_groups",
