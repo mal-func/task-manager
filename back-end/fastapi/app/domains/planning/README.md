@@ -77,7 +77,7 @@ Timeline is a read model and must not mutate these records.
 
 The planning and recurrence routers are registered under `/api/v1` in the FastAPI application. Their ORM models are imported during application metadata initialization and provisioned by Alembic revision `0004_perosna_domains`. Mutations call the canonical event recorder in the same database transaction as schedule/rule/occurrence state changes. Both routers use the shared authenticated-user and CSRF dependencies.
 
-## Contract decisions confirmed for integration
+## Implemented contract decisions
 
 1. **Availability:** a separate user-level schedule kind with null nodeId and complete date-only or timed boundaries. It is not a planned commitment and does not affect tracking.
 2. **Creation idempotency:** both creation POSTs require Idempotency-Key and persist its owner-scoped value plus normalized-request SHA-256. Matching retries replay the resource; mismatched payload reuse returns 409.

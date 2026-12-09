@@ -25,7 +25,7 @@ It brings life areas, activities, tasks, actual time, plans, recurring work and 
 | Background work | Dedicated reminder worker |
 | Tests | Pytest, Ruff, Vitest, Playwright |
 
-The supported local application stack is **React + FastAPI + MySQL**. Some CDIS-era infrastructure names and compatibility files remain for technical continuity; they are not the product name or the recommended application entry point.
+The supported local application stack is **React + FastAPI + MySQL**. Some legacy infrastructure names and compatibility files remain for technical continuity; they are not the product name or the recommended application entry point.
 
 ## Run the complete application locally
 
