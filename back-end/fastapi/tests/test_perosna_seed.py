@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.database import Base
@@ -17,6 +17,12 @@ from app.seed import seed_perosna_workspace
 @pytest.mark.asyncio
 async def test_perosna_demo_seed_is_complete_and_idempotent():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    @event.listens_for(engine.sync_engine, "connect")
+    def enable_foreign_keys(dbapi_connection, _connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
     try:
         async with engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
