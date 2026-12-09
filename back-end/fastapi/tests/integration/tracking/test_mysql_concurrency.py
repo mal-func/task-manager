@@ -31,6 +31,7 @@ async def test_mysql8_serializes_concurrent_tracking_start_requests(recorded_dom
     engine = create_async_engine(
         "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis",
         pool_size=5,
+        connect_args={"allow_public_key_retrieval": True},
     )
     user_id = str(uuid4())
     active_critical_sections = 0
@@ -166,6 +167,7 @@ async def test_mysql_api_recovers_active_session_after_app_and_engine_restart():
     first_engine = create_async_engine(
         "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis",
         pool_size=5,
+        connect_args={"allow_public_key_retrieval": True},
     )
     owner_id = str(uuid4())
     started_at = datetime.now(timezone.utc) - timedelta(minutes=8)
@@ -194,6 +196,7 @@ async def test_mysql_api_recovers_active_session_after_app_and_engine_restart():
         second_engine = create_async_engine(
             "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis",
             pool_size=5,
+        connect_args={"allow_public_key_retrieval": True},
         )
         second_factory = async_sessionmaker(second_engine, expire_on_commit=False)
         app = FastAPI()
@@ -239,6 +242,7 @@ async def test_mysql_api_recovers_active_session_after_app_and_engine_restart():
         cleanup_engine = create_async_engine(
             "mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis",
             pool_size=2,
+            connect_args={"allow_public_key_retrieval": True},
         )
         try:
             async with cleanup_engine.begin() as connection:
