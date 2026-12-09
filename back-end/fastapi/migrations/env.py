@@ -44,6 +44,11 @@ async def run_migrations_online():
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=(
+            {"allow_public_key_retrieval": True}
+            if settings.mysql_allow_public_key_retrieval
+            else {}
+        ),
     )
     async with connectable.connect() as connection:
         await connection.run_sync(do_run_migrations)
