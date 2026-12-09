@@ -1,8 +1,8 @@
-# PerOSna deployment
+# perOSn deployment
 
-This directory contains the integrated runtime and operations layer for the PerOSna personal operating system: Docker Compose, the Apache reverse proxy, deploy/rollback/health/HTTPS scripts and the shared Playwright end-to-end suite.
+This directory contains the integrated runtime and operations layer for the perOSn personal operating system: Docker Compose, the Apache reverse proxy, deploy/rollback/health/HTTPS scripts and the shared Playwright end-to-end suite.
 
-It supports two frontend implementations (React and Vue) and two backend implementations (Express and FastAPI). PerOSna's supported production combination is React + FastAPI. The Compose overlays retain compatibility with Vue and Express for older deployments. The FastAPI overlay also runs a dedicated reminder worker that synchronizes recurrence reminders and delivers in-app notifications; it is started and restarted with the application stack.
+It supports two frontend implementations (React and Vue) and two backend implementations (Express and FastAPI). perOSn's supported production combination is React + FastAPI. The Compose overlays retain compatibility with Vue and Express for older deployments. The FastAPI overlay also runs a dedicated reminder worker that synchronizes recurrence reminders and delivers in-app notifications; it is started and restarted with the application stack.
 
 ## Architecture
 
@@ -67,10 +67,10 @@ cp env/production.env.example compose/.env
 
 2. Set local values for PUBLIC_ORIGIN, DB_PASSWORD, DB_ROOT_PASSWORD and JWT_ACCESS_SECRET in compose/.env. The local E2E admin defaults are documented in compose.yaml; keep the stack bound to loopback and do not expose it publicly.
 
-3. The PerOSna default is React + FastAPI:
+3. The default local application is React + FastAPI:
 
 ~~~bash
-./scripts/e2e-up.sh
+bash ./scripts/e2e-up.sh
 ~~~
 
 To exercise the legacy Express backend instead:
@@ -130,7 +130,7 @@ On the server, copy **env/production.env.example** to **compose/.env.production*
 - FRONTEND_IMAGE_VUE and BACKEND_IMAGE_FASTAPI when those alternatives are selected
 - optional SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD for initial admin creation
 
-The PerOSna production stack defaults to React + FastAPI. Optional FRONTEND_STACK and BACKEND_STACK entries in .env.production set the selection; deploy.sh defaults to React and FastAPI when those entries are absent.
+The perOSn production stack defaults to React + FastAPI. Optional FRONTEND_STACK and BACKEND_STACK entries in .env.production set the selection; deploy.sh defaults to React and FastAPI when those entries are absent.
 
 Deploy a pinned frontend/backend image version pair from **deployment/**:
 
