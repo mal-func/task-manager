@@ -1,6 +1,5 @@
 import { useState, type SubmitEvent } from "react";
 
-import { ShieldCheck } from "lucide-react";
 import type { FieldErrors, UseFormRegister } from "react-hook-form";
 
 import { appConfig } from "@/config/appConfig";
@@ -29,17 +28,9 @@ export function LoginForm({
   return (
     <div className="w-full max-w-sm animate-fade-up">
       <div className="mb-8">
-        {/* text-[#15803d] rather than text-accent-green: the raw logo
-            green only hits ~2.8:1 against a light background, well under
-            WCAG AA (4.5:1) for text — this darker shade is for text-on-
-            light-bg contexts specifically, the theme token stays correct
-            as-is for fills (e.g. white icon on a solid green badge). */}
-        <span className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-accent-green/10 px-2.5 py-1 text-xs font-medium text-[#15803d]">
-          <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
-          Secure sign-in
-        </span>
-        <h1 className="text-2xl font-semibold tracking-tight text-gray-900">Welcome back</h1>
-        <p className="mt-1.5 text-sm text-gray-500">Sign in to your {appConfig.app.name} account to continue.</p>
+        <p className="mb-3 text-[10px] font-bold tracking-[0.18em] text-[#80927e]">YOUR SPACE IS WAITING</p>
+        <h1 className="font-[Manrope] text-3xl font-semibold tracking-[-0.04em] text-[#2f4032]">Welcome back</h1>
+        <p className="mt-2 text-sm leading-6 text-[#879286]">Sign in to return to your personal workspace.</p>
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
@@ -98,7 +89,7 @@ export function LoginForm({
             <input
               id="email"
               type="email"
-              placeholder="you@company.com"
+              placeholder="you@example.com"
               autoComplete="email"
               disabled={isSubmitting}
               aria-invalid={errors.email ? true : undefined}
@@ -174,7 +165,7 @@ export function LoginForm({
         <button
           type="submit"
           disabled={isSubmitting}
-          className="flex w-full items-center justify-center gap-2 rounded-md bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-all hover:bg-slate-800 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#405b48] px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#344c3b] hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none"
         >
           {isSubmitting && (
             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">

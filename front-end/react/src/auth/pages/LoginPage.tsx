@@ -19,7 +19,7 @@ export default function LoginPage() {
         {options?.selfRegistration && (
           <p className="animate-fade-up text-center text-sm text-gray-500">
             Don&apos;t have an account?{" "}
-            <Link to={ROUTES.REGISTER} className="font-medium text-slate-900 underline-offset-4 hover:underline">
+            <Link to={ROUTES.REGISTER} className="font-medium text-[#405b48] underline-offset-4 hover:underline">
               Create one
             </Link>
           </p>

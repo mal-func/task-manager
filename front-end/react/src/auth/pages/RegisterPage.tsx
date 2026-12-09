@@ -10,7 +10,7 @@ export default function RegisterPage() {
   const { data: options, isPending } = useAuthOptions();
 
   const signInLink = (
-    <Link to={ROUTES.LOGIN} className="font-medium text-slate-900 underline-offset-4 hover:underline">
+    <Link to={ROUTES.LOGIN} className="font-medium text-[#405b48] underline-offset-4 hover:underline">
       Sign in
     </Link>
   );

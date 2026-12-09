@@ -1,5 +1,7 @@
 import type { SubmitEvent } from "react";
 
+import { appConfig } from "@/config/appConfig";
+
 import { AlertCircle, Lock, Mail, UserRound, type LucideIcon } from "lucide-react";
 import type { FieldErrors, UseFormRegister } from "react-hook-form";
 
@@ -14,7 +16,7 @@ interface RegisterFormProps {
 
 // Same input styling as LoginForm, so the two auth screens match.
 const inputBaseClasses =
-  "w-full rounded-md border bg-white py-2.5 pl-10 pr-3 text-sm text-gray-900 placeholder:text-gray-400 transition-colors " +
+  "w-full rounded-xl border bg-white py-3 pl-10 pr-3 text-sm text-gray-900 placeholder:text-gray-400 transition-colors " +
   "focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400";
 
 interface FieldProps {
@@ -65,9 +67,9 @@ export function RegisterForm(props: RegisterFormProps) {
   return (
     <div className="w-full max-w-sm animate-fade-up">
       <div className="mb-8">
-        <h1 className="text-2xl font-semibold tracking-tight text-gray-900">Create your account</h1>
+        <h1 className="font-[Manrope] text-3xl font-semibold tracking-[-0.04em] text-[#2f4032]">Create your {appConfig.app.name} space</h1>
         <p className="mt-1.5 text-sm text-gray-500">
-          New accounts start with standard access; an administrator can grant more.
+          A personal workspace for your plans, projects and everyday life.
         </p>
       </div>
 
@@ -82,12 +84,12 @@ export function RegisterForm(props: RegisterFormProps) {
           </div>
         )}
 
-        <Field id="name" label="Full name" type="text" placeholder="Jane Doe" autoComplete="name" icon={UserRound} props={props} />
+        <Field id="name" label="Full name" type="text" placeholder="Your name" autoComplete="name" icon={UserRound} props={props} />
         <Field
           id="email"
           label="Email address"
           type="email"
-          placeholder="you@company.com"
+          placeholder="you@example.com"
           autoComplete="email"
           icon={Mail}
           props={props}
@@ -114,7 +116,7 @@ export function RegisterForm(props: RegisterFormProps) {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="flex w-full items-center justify-center gap-2 rounded-md bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-all hover:bg-slate-800 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#405b48] px-4 py-3 text-sm font-medium text-white shadow-sm transition-all hover:bg-[#344c3b] hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none"
         >
           {isSubmitting ? "Creating account..." : "Create Account"}
         </button>
