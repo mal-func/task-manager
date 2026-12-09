@@ -1,4 +1,4 @@
-"""Create PerOSna tracking, planning, recurrence, event and reminder domains.
+"""Create perOSn tracking, planning, recurrence, event and reminder domains.
 
 Revision ID: 0004_perosna_domains
 Revises: 0003_session_timer_state

@@ -1,4 +1,4 @@
-"""Idempotently seed CDIS RBAC, optional admin and demo gallery records."""
+"""Idempotently seed perOSn roles, an optional admin and local demo records."""
 import asyncio, os
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -32,8 +32,8 @@ def demo_id(key: str) -> str:
     return str(uuid5(NAMESPACE_URL, f"perosna-local-demo:{key}"))
 
 
-async def seed_perosna_workspace(db, user: User):
-    """Create an idempotent, realistic PerOSna workspace for the local demo account."""
+async def seed_perosn_workspace(db, user: User):
+    """Create an idempotent, realistic perOSn workspace for the local demo account."""
     now = datetime.now(timezone.utc)
     zone = "Asia/Kolkata"
     today = now.astimezone(ZoneInfo(zone)).date()
@@ -246,8 +246,8 @@ async def seed():
                 await db.execute(
                     user_roles.insert().values(userId=user.id, roleId=admin_role_id)
                 )
-            if os.getenv("SEED_PEROSNA_DEMO_DATA", "false").lower() in {"1", "true", "yes"}:
-                await seed_perosna_workspace(db, user)
+            if os.getenv("SEED_PEROSN_DEMO_DATA", "false").lower() in {"1", "true", "yes"}:
+                await seed_perosn_workspace(db, user)
         for i,(name,code) in enumerate(STATES):
             metric = await db.scalar(select(DemoStateMetric).where(DemoStateMetric.state_code == code))
             values = {"state_name":name,"project_count":i*17%151,"activity_intensity":i*29%101}

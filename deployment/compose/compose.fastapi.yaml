@@ -43,5 +43,5 @@ services:
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-e2e-admin@example.com}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-e2e-admin-password}
       SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Administrator}
-      SEED_PEROSNA_DEMO_DATA: ${SEED_PEROSNA_DEMO_DATA:-true}
+      SEED_PEROSN_DEMO_DATA: ${SEED_PEROSN_DEMO_DATA:-true}
     command: ["sh", "-c", "alembic upgrade head && python -m app.seed"]

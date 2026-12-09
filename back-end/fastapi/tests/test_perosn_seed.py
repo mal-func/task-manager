@@ -11,11 +11,11 @@ from app.domains.recurrence.models import RecurrenceRule
 from app.domains.timeline.actual_timeline import reconstruct_actual_timeline
 from app.domains.tracking.models import TrackingSegment
 from app.models import MemoryNode, MemoryRelationship, MemorySession, User
-from app.seed import seed_perosna_workspace
+from app.seed import seed_perosn_workspace
 
 
 @pytest.mark.asyncio
-async def test_perosna_demo_seed_is_complete_and_idempotent():
+async def test_perosn_demo_seed_is_complete_and_idempotent():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     @event.listens_for(engine.sync_engine, "connect")
     def enable_foreign_keys(dbapi_connection, _connection_record):
@@ -31,15 +31,15 @@ async def test_perosna_demo_seed_is_complete_and_idempotent():
             user = User(
                 id="demo-user",
                 email="demo@example.test",
-                name="PerOSna Demo",
+                name="perOSn Demo",
                 password_hash="not-used",
             )
             db.add(user)
             await db.commit()
 
-            await seed_perosna_workspace(db, user)
+            await seed_perosn_workspace(db, user)
             await db.commit()
-            await seed_perosna_workspace(db, user)
+            await seed_perosn_workspace(db, user)
             await db.commit()
 
             count = lambda model: db.scalar(
