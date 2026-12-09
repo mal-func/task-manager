@@ -56,7 +56,7 @@ async def test_perosna_demo_seed_is_complete_and_idempotent():
             timeline = await reconstruct_actual_timeline(
                 db,
                 user.id,
-                datetime.now(timezone.utc) - timedelta(days=4),
+                datetime.now(timezone.utc) - timedelta(days=30),
                 datetime.now(timezone.utc),
                 timezone_name="Asia/Kolkata",
             )
