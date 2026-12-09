@@ -1,6 +1,6 @@
 """Idempotently seed CDIS RBAC, optional admin and demo gallery records."""
 import asyncio, os
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 from zoneinfo import ZoneInfo
 from uuid import NAMESPACE_URL, uuid4, uuid5
