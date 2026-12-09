@@ -5,6 +5,7 @@ Revises: 0003_session_timer_state
 """
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy import inspect
 
 revision = "0004_perosna_domains"
 down_revision = "0003_session_timer_state"
@@ -13,10 +14,16 @@ depends_on = None
 
 
 def upgrade():
+    # Match the exact users.id type, including MySQL charset/collation, as
+    # revision 0002 does. MySQL requires FK string columns to be identical.
+    bind = op.get_bind()
+    users_columns = inspect(bind).get_columns("users")
+    user_id_type = next(column["type"] for column in users_columns if column["name"] == "id")
+
     op.create_table(
         "tracking_focus_groups",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("ownerId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("ownerId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("title", sa.String(160), nullable=True),
         sa.Column("startedAt", sa.DateTime(timezone=True), nullable=False),
         sa.Column("endedAt", sa.DateTime(timezone=True), nullable=True),
@@ -69,7 +76,7 @@ def upgrade():
 
     op.create_table(
         "user_tracking_state",
-        sa.Column("userId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+        sa.Column("userId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
         sa.Column("trackingStartedAt", sa.DateTime(timezone=True), nullable=True),
         sa.Column("currentFocusGroupId", sa.String(36), sa.ForeignKey("tracking_focus_groups.id", ondelete="SET NULL"), nullable=True),
         sa.Column("revision", sa.Integer(), nullable=False, server_default="0"),
