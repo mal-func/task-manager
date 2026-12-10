@@ -5,14 +5,14 @@ let user: TestUser;
 test.beforeAll(async () => { user = await registerTestUser("nav"); });
 test.beforeEach(async ({ page }) => { await loginAs(page, user); });
 
-test.describe("PerOSna workspace", () => {
+test.describe("perOSn workspace", () => {
   test("Home loads with the authenticated identity", async ({ page }) => {
     await expect(page.getByRole("heading", { name: "What are you spending time on?" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Account menu" })).toContainText(user.name);
   });
 
   test("Explore and Inbox are reachable", async ({ page }) => {
-    const workspace = page.getByRole("navigation", { name: "PerOSna workspace" });
+    const workspace = page.getByRole("navigation", { name: "perOSn workspace" });
     await workspace.getByRole("button", { name: "Explore" }).click();
     await expect(workspace.getByRole("button", { name: "Explore" })).toHaveAttribute("aria-current", "page");
     await workspace.getByRole("button", { name: "Inbox" }).click();
@@ -20,7 +20,7 @@ test.describe("PerOSna workspace", () => {
   });
 
   test("global search opens from the workspace header", async ({ page }) => {
-    await page.getByRole("textbox", { name: "Search all PerOSna" }).fill("research");
+    await page.getByRole("textbox", { name: "Search all perOSn" }).fill("research");
     await expect(page.getByRole("heading", { name: "Find anything" })).toBeVisible();
   });
 
