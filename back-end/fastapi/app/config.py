@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     port: int = 4000
     cors_origin: str = "http://localhost:5173"
     database_url: str = "mysql+asyncmy://cdis:cdis_dev_password@localhost:3308/cdis"
+    mysql_allow_public_key_retrieval: bool = False
     jwt_access_secret: str = Field(min_length=32)
     jwt_access_expires_in: str = "15m"
     refresh_token_expires_in_days: int = Field(default=7, gt=0)

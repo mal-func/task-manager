@@ -1,105 +1,78 @@
-# PerOSna backend architecture
+# perOSn architecture
 
-Status: proposed implementation contract  
-Baseline: main at 5a879ad4e16596dfd2f4f17d0487ba095e95368f
+**Status:** implemented modular-monolith architecture, with some legacy compatibility code retained.
 
 ## Architecture decision
 
-Use a modular monolith: one FastAPI deployment, one SQL database, one SQLAlchemy metadata/migration system, and domain-owned packages. Do not split into microservices.
+perOSn runs as one FastAPI application, one React application and one MySQL database. Backend domains are modular packages inside the FastAPI service; they are not separately deployed microservices. Alembic is the single migration system for the FastAPI schema.
 
-The current application is not domain-modular:
-- SQLAlchemy entities are centralised in app/models.py.
-- Pydantic contracts are centralised in app/schemas.py.
-- Personal-memory CRUD, graph queries, sessions and timer transitions live in app/routers/memory.py.
-- app/main.py registers routers.
-- The React memory experience is concentrated in features/dashboard, including a large DashboardPage.tsx.
+The local integrated topology is:
 
-Refactor incrementally. Preserve authentication, users, role/permission infrastructure, deployment configuration, and existing memory data. Do not rewrite unrelated parts.
+```text
+Browser
+  |
+  v
+Apache reverse proxy (:8080)
+  |-- / and static assets --> React frontend
+  |-- /api/* and /health --> FastAPI (:4000)
+                                |
+                                v
+                             MySQL 8
+                                |
+                                +--> Reminder worker
+```
 
-## Target backend layout
+The browser uses the same origin for the frontend and API. In the Docker build, Vite's API base URL is `/api/v1`; Apache forwards API requests to FastAPI.
 
-    app/
-      main.py
-      core/                 # infrastructure only
-      shared/               # cross-domain primitives
-      domains/
-        hierarchy/          # nodes, parentage, explicit relationships
-        tracking/           # sessions, focus groups, transitions, time
-        planning/           # planned periods, deadlines, target durations
-        recurrence/         # recurrence rules and occurrences
-        events/              # append-only event history and recorder
-        reminders/           # reminder state and delivery orchestration
-        timeline/            # read models joining events, sessions and schedules
-        search/              # global and contextual search
-        analytics/           # duration and schedule aggregations
-        context/             # session context and re-entry information
-      workers/               # scheduled jobs calling domain services
-    migrations/
-    tests/
+## Backend modules
 
-Each domain may contain models.py, schemas.py, repository.py, service.py, router.py, and focused modules for complex rules. Do not create empty files just to match the diagram.
+| Module | Owns |
+|---|---|
+| `app.domains.tracking` | Sessions, focus groups, state transitions, time segments, inactivity review and historical corrections |
+| `app.domains.planning` | One-off schedules, deadlines, target durations and user availability |
+| `app.domains.recurrence` | Recurrence rules, occurrence generation, exceptions and lifecycle |
+| `app.domains.events` | Append-only event model, transactional recorder and event queries |
+| `app.domains.timeline` | Actual, planned and contextual timeline read models |
+| `app.domains.reminders` | Reminder definitions, due state, delivery attempts and in-app notifications |
 
-## Domain ownership
+User-owned hierarchy nodes and relationships remain part of the existing memory model and API compatibility surface. The architecture is a modular monolith, not a collection of independently deployed services.
 
-| Domain | Owns | Must not own |
-|---|---|---|
-| hierarchy | Memory nodes, hierarchy parentage, explicit graph relationships | Timer durations, recurrence generation |
-| tracking | Sessions, focus groups, state transitions, interval accounting | Planned dates, notification delivery |
-| planning | Planned periods, deadlines, target duration, schedule comparison | Actual session state |
-| recurrence | Recurrence definitions, occurrence generation and exceptions | Reminder delivery |
-| events | Event schema, append-only recording/querying | Mutable current state of other domains |
-| reminders | Reminder definitions, due state, delivery and retries | Recurrence calculation |
-| timeline | Read/query models for actual, planned and contextual chronology | Owning source-of-truth domain records |
-| search | Global and scoped retrieval | Duplicating domain business rules |
-| analytics | Aggregations and derived metrics | Writing tracking transitions |
-| context | Context notes, accomplishments, next steps and re-entry data | Session lifecycle |
+## Important invariants
 
-## Dependency direction
+- All user-owned reads and writes are scoped to the authenticated owner.
+- Persist instants in UTC. Preserve IANA timezones for user-local schedules and recurrence rules.
+- Tracking supports multiple simultaneous Focus and Background sessions. Do not reintroduce an exactly-one-active-context invariant.
+- Paused and completed sessions are explicit states. Historical corrections are auditable.
+- Unassigned time is derived as the complement of assigned intervals; it is not a mutually exclusive timer.
+- Planning describes intent and never starts or mutates actual tracking sessions.
+- Recurrence owns local-calendar generation; reminders consume materialized occurrences and do not generate them.
+- Domain events are append-only. Corrections are represented by new events rather than rewriting history.
+- Mutations that produce events share the same database transaction.
 
-- Routers call domain services.
-- Services call their own repositories and explicit interfaces from other domains.
-- Domain services record events through the events recorder interface.
-- Timeline and analytics are read-oriented consumers of domain data/events.
-- Workers call services; they do not directly mutate domain tables.
-- Avoid circular imports. Shared types belong in app/shared only when genuinely cross-domain.
-- main.py is composition and registration only.
+## API composition and persistence
 
-## Shared infrastructure
+The FastAPI application registers domain routers under `/api/v1`. Domain ORM models are imported before Alembic metadata is assembled. Revision `0004_perosna_domains` provisions tracking, planning, recurrence, event and reminder tables alongside the legacy schema.
 
-Keep the existing database, authentication and security implementation. Move infrastructure into core only as a controlled refactor; do not change authentication behaviour as part of the timer redesign.
+The migration revision identifier and deterministic demo-seed idempotency namespaces are stable persistence identifiers. They intentionally remain unchanged when the visible product name changes; do not rename applied Alembic revisions or persisted idempotency keys.
 
-Alembic remains centrally owned. Domain agents may propose model changes but must not independently edit migration history.
+## Frontend
 
-## Integration rules
+The React application is organized around:
+- `src/auth`: cookie-based authentication, sign-in/sign-up and route guards.
+- `src/app`: providers and the authenticated application shell.
+- `src/features`: home, hierarchy, explore, search, tracking and timeline experiences.
+- `src/api`: typed HTTP client, error handling, CSRF and token refresh.
+- `src/routes`: public and protected route composition.
 
-1. Each agent works on a dedicated branch.
-2. No agent edits another agent's domain.
-3. Agent 0 owns main.py, shared core, Alembic migrations, and final route registration.
-4. New domain code must not depend on import side effects.
-5. Keep compatibility adapters for existing /memory/* routes until frontend migration is complete.
-6. Every transition that changes user-visible state is transactional and idempotent where retries are possible.
-7. All user-owned queries scope by authenticated user ID.
-8. Use UTC timestamps in persistence; retain IANA timezone for user-local schedules and recurrence.
+The frontend is a client of the versioned API; domain rules belong in FastAPI services, not React components.
 
-## Migration strategy
+## Local verification
 
-1. Introduce domain modules without moving all existing models in one destructive change.
-2. Add new tables and nullable/compatible columns through Alembic.
-3. Backfill legacy session state into the new representation.
-4. Dual-read or provide compatibility serializers while old endpoints remain.
-5. Switch frontend/API consumers.
-6. Remove legacy timer fields/routes only after compatibility and data migration are verified.
+```bash
+cd deployment
+bash ./scripts/e2e-up.sh
+```
 
-Do not rename or drop memory_sessions or its current columns in the first migration. Existing data must remain recoverable.
+This builds the React and FastAPI images, starts MySQL, applies Alembic migrations, seeds the local admin and sample workspace, starts the reminder worker and reverse proxy, and waits for the API health endpoint. Open `http://localhost:8080`.
 
-## Current implementation audit
-
-At the baseline commit:
-- MemoryNode, MemoryRelationship, and MemorySession are in app/models.py.
-- MemorySession stores timer_state, state_started_at, accumulated_seconds, break_seconds, and break_started_at.
-- The frontend API declares a single active session plus paused[] in TimerState.
-- memoryApi.getTimer() polls the existing timer endpoint.
-- DashboardPage.tsx owns navigation, graph, forms, activity detail, and timer UI in one component.
-- app/main.py directly registers memory.router.
-
-This baseline does not support concurrent focus sessions or independent planning/recurrence domains. The new contracts supersede the old single-active timer semantics.
+For host-based development and individual test commands, see the root [README](../../README.md), [backend guide](../../back-end/fastapi/README.md) and [frontend guide](../../front-end/react/README.md).

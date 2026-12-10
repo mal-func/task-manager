@@ -1,6 +1,6 @@
-# React frontend
+# perOSn web — React
 
-The default CDIS frontend implementation: React 19, TypeScript and Vite. It is one of two selectable frontends in the canonical template. The application uses the shared CDIS HTTP API contract and can be paired with either Express or FastAPI as declared in the root manifest.
+The React application is the primary web interface for perOSn. It provides the personal workspace for navigating life areas and activities, tracking time, reviewing timelines, planning work and managing account settings.
 
 ## Stack
 
@@ -8,52 +8,54 @@ The default CDIS frontend implementation: React 19, TypeScript and Vite. It is o
 - React Router
 - TanStack Query and TanStack Table
 - React Hook Form and Zod
-- Axios with cookie credentials and coordinated token refresh
-- Tailwind CSS, Recharts and React-Leaflet
+- Axios with cookie credentials, CSRF handling and coordinated token refresh
+- Tailwind CSS, Recharts, React-Leaflet and Lucide icons
 - Vitest and React Testing Library
 
-## Requirements and setup
+## Choose a development workflow
 
-- Node.js 22 or newer
-- npm
-- A reachable CDIS-compatible backend; the supplied local backend setup uses MySQL
+For the **complete application**, use the Docker workflow in the [root README](../../README.md). It builds React and FastAPI together and serves the application through the local reverse proxy at `http://localhost:8080`.
 
-From the repository root, start the local MySQL service:
+For frontend hot reload, run MySQL and FastAPI separately, then run Vite on the host.
 
-~~~bash
+## Host-based local setup
+
+Start MySQL from the repository root:
+
+```bash
 docker compose -f deployment/compose/compose.dev.yaml up -d --wait
-~~~
+```
 
-Then configure and install the React application:
+Start FastAPI by following [back-end/fastapi/README.md](../../back-end/fastapi/README.md). It normally listens on `http://localhost:4000`.
 
-~~~bash
+Then configure and install React:
+
+```bash
 cd front-end/react
 cp .env.example .env
 npm ci
 npm run dev
-~~~
+```
 
-The Vite development server normally listens on http://localhost:5173.
+Vite normally listens on [http://localhost:5173](http://localhost:5173).
 
 ## Environment
 
-The checked-in example contains:
-
-| Variable | Example/default | Purpose |
+| Variable | Example | Purpose |
 |---|---|---|
-| VITE_APP_NAME | CDIS | UI and browser title |
-| VITE_APP_ENV | development | Frontend environment label |
-| VITE_API_BASE_URL | http://localhost:4000/api/v1 | Backend API base URL |
+| `VITE_APP_NAME` | `perOSn` | Browser title and visible product name |
+| `VITE_APP_ENV` | `development` | Frontend environment label |
+| `VITE_API_BASE_URL` | `http://localhost:4000/api/v1` | Backend API base URL |
 
-Set VITE_API_BASE_URL to the selected backend's API base URL. The Express and FastAPI development examples both use port 4000. Set the backend's CORS_ORIGIN to the exact frontend origin, normally http://localhost:5173.
+Set `VITE_API_BASE_URL` to the selected backend's API base URL. The local FastAPI setup uses port `4000`. Set the backend's `CORS_ORIGIN` to the exact frontend origin, normally `http://localhost:5173`.
 
 Vite variables are embedded in the browser bundle. Never put secrets, database credentials or private tokens in frontend environment variables.
 
 ## Commands
 
-Run these from **front-end/react**:
+Run these from `front-end/react/`:
 
-~~~bash
+```bash
 npm ci
 npm run dev
 npm run lint
@@ -61,29 +63,36 @@ npm test
 npm run test:coverage
 npm run build
 npm run preview
-~~~
+```
 
-The build script runs TypeScript project checks and then creates the production Vite bundle in dist/.
+The build script runs TypeScript project checks and creates the production Vite bundle in `dist/`.
 
 ## Source layout
 
-~~~text
+```text
 src/
 ├── api/          API client, interceptors, error normalization and types
-├── app/          application shell, providers and app entry
-├── auth/         authentication state, forms, route guards and permissions
+├── app/          application providers and shell
+├── auth/         branded sign-in/sign-up, session state and route guards
 ├── config/       environment and navigation configuration
-├── features/     dashboard, users, charts, graphs, tables and settings
-├── layouts/      public and protected layouts
-├── lib/          shared utilities
-├── routes/       route tree and route-guard composition
+├── features/     home, hierarchy, explore, search, tracking and timelines
+├── layouts/      shared page layouts
+├── routes/       route tree and route guards
 └── shared/       cross-feature components and utilities
-~~~
+```
 
-The dashboard, charts, graphs and tables are demonstration features backed by the demo API. Authentication, API infrastructure and shared components are foundational. Before removing or changing a feature, inspect its frontend routes and the matching backend demo endpoints.
+The authentication screens use the same cookie/CSRF API contract as the backend. Registration is shown only when the backend's public auth-options endpoint enables self-registration.
 
-## Integrated testing and deployment
+## Integrated browser tests
 
-The shared Playwright suite lives in **deployment/e2e/** and tests the full browser-to-frontend-to-backend flow. The repository CI exercises React + Express; the FastAPI backend workflow exercises React + FastAPI.
+The shared Playwright suite lives in `deployment/e2e/` and exercises the browser-to-React-to-FastAPI path. Start the integrated stack first:
 
-For the local containerized stack and production image deployment, see [deployment/README.md](../../deployment/README.md). The Vue implementation has its own [README](../vue/README.md).
+```bash
+cd deployment
+bash ./scripts/e2e-up.sh
+npm ci
+npx playwright install chromium
+npm run test:e2e
+```
+
+See [deployment/README.md](../../deployment/README.md) for the Compose topology and CI workflow.

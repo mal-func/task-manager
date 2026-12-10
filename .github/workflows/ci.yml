@@ -31,9 +31,9 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-      - name: Build production frontend with PerOSna configuration
+      - name: Build production frontend with perOSn configuration
         env:
-          VITE_APP_NAME: PerOSna
+          VITE_APP_NAME: perOSn
           VITE_APP_ENV: production
           VITE_API_BASE_URL: /api/v1
         run: npm run build
@@ -74,12 +74,14 @@ jobs:
       - name: Apply migrations to MySQL
         env:
           DATABASE_URL: mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis
+          MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
           JWT_ACCESS_SECRET: ci-only-secret-that-is-at-least-32-characters
           NODE_ENV: test
         run: alembic upgrade head
       - name: Verify MySQL reminder request idempotency under concurrency
         env:
           DATABASE_URL: mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis
+          MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
           MYSQL_TEST_DATABASE_URL: mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis
           JWT_ACCESS_SECRET: ci-only-secret-that-is-at-least-32-characters
           NODE_ENV: test
@@ -87,6 +89,7 @@ jobs:
       - name: Verify migration downgrade and re-upgrade
         env:
           DATABASE_URL: mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis
+          MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
           JWT_ACCESS_SECRET: ci-only-secret-that-is-at-least-32-characters
           NODE_ENV: test
         run: |
@@ -95,10 +98,11 @@ jobs:
       - name: Smoke-test FastAPI against MySQL
         env:
           DATABASE_URL: mysql+asyncmy://cdis:cdis_dev_password@127.0.0.1:3306/cdis
+          MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
           JWT_ACCESS_SECRET: ci-only-secret-that-is-at-least-32-characters
           NODE_ENV: test
         run: |
-          uvicorn app.main:app --host 127.0.0.1 --port 4000 > /tmp/perosna-api.log 2>&1 &
+          uvicorn app.main:app --host 127.0.0.1 --port 4000 > /tmp/perosn-api.log 2>&1 &
           API_PID=$!
           trap 'kill "$API_PID" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
@@ -108,7 +112,7 @@ jobs:
             fi
             sleep 2
           done
-          cat /tmp/perosna-api.log
+          cat /tmp/perosn-api.log
           echo "FastAPI did not become healthy against MySQL." >&2
           exit 1
 
@@ -135,13 +139,14 @@ jobs:
           SEED_ADMIN_EMAIL=e2e-admin@example.com
           SEED_ADMIN_PASSWORD=e2e-admin-password
           SEED_ADMIN_NAME=Administrator
+          SEED_PEROSN_DEMO_DATA=true
           EOF
       - name: Validate production Compose configuration and deployment scripts
         working-directory: deployment
         run: |
           bash -n scripts/*.sh
           cat > compose/.env.production <<'EOF'
-          PUBLIC_ORIGIN=https://perosna.example.invalid
+          PUBLIC_ORIGIN=https://perosn.example.invalid
           HTTP_PORT=8080
           DB_PASSWORD=ci-db-password
           DB_ROOT_PASSWORD=ci-root-password
@@ -181,7 +186,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: perosna-playwright-results
+          name: perosn-playwright-results
           path: |
             deployment/playwright-report/
             deployment/test-results/
@@ -192,7 +197,7 @@ jobs:
         run: docker compose -f compose/compose.yaml -f compose/compose.fastapi.yaml down -v --remove-orphans
 
   publish:
-    name: Publish PerOSna production images to GHCR
+    name: Publish perOSn production images to GHCR
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [frontend, backend, integrated-e2e]
     runs-on: ubuntu-latest
@@ -214,7 +219,7 @@ jobs:
           file: ./front-end/react/Dockerfile
           push: true
           build-args: |
-            VITE_APP_NAME=PerOSna
+            VITE_APP_NAME=perOSn
             VITE_APP_ENV=production
             VITE_API_BASE_URL=/api/v1
           tags: |

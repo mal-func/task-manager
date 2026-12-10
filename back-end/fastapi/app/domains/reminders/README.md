@@ -10,7 +10,7 @@ All stored instants are UTC. API `fireAt` and `snoozeUntil` values must include 
 
 Generated occurrence reminders are materialized only from existing occurrences whose recurrence rule declares `reminderOffsetSeconds`. Materialization is idempotent by owner/occurrence identity. If a generated occurrence is rescheduled, the worker recalculates its fire instant, increments the delivery revision, and defers delivery to the next pass. Terminal or deleted targets are cancelled (or removed by their FK cascade).
 
-## Persistence required from the integration migration
+## Persistence
 
 Register `app.domains.reminders.models` with shared SQLAlchemy metadata and create:
 
@@ -19,7 +19,7 @@ Register `app.domains.reminders.models` with shared SQLAlchemy metadata and crea
 - `reminder_deliveries`: unique delivery key, channel, attempt count, retry-after instant, last attempt, delivery result/error, and payload snapshot.
 - `in_app_notifications`: durable user notification with unique delivery key, title/body/context, read and dismissed timestamps.
 
-Foreign keys target `users`, `task_occurrences`, and `planning_schedules`. Preserve the unique constraints and indexes declared in `models.py`. No Alembic migration is included in this workstream. The integration migration must include all four reminder-owned tables, including `reminder_requests`.
+Foreign keys target `users`, `task_occurrences`, and `planning_schedules`. Preserve the unique constraints and indexes declared in `models.py`. Alembic revision `0004_perosna_domains` provisions all four reminder-owned tables, including `reminder_requests`.
 
 ## API contract
 
@@ -61,14 +61,9 @@ The worker sequence is:
 
 Multiple workers are supported on MySQL 8.0+ with InnoDB row-level locking and `SKIP LOCKED`. The database's unique delivery-key constraints provide a second duplicate guard. SQLite ignores `FOR UPDATE` and is suitable for unit tests, not concurrent production workers. Keep provider calls bounded by network timeouts because row locks are held for the batch transaction. Configure process supervision/restarts, database connectivity and pool limits, and alert on terminal failures, growing retry queues, worker exceptions, and unusually old due reminders. A worker restart is safe: committed work is skipped by its delivery key; an interrupted DB transaction rolls back and makes the due row eligible again.
 
-## Integration requirements
+## Runtime integration and operations
 
-1. Integrate planning/recurrence before this domain; it owns the schedule and occurrence contracts.
-2. Add a migration for the four tables, indexes, unique constraints, and foreign keys; this workstream intentionally does not edit Alembic files.
-3. Import planning, recurrence, reminder, and user models before Alembic metadata discovery.
-4. Mount the router in `app/main.py` under `/api/v1`; main.py is outside this workstream.
-5. Deploy and monitor a dedicated worker process. Do not run the polling loop in every API process.
-6. CI runs `tests/test_reminders_mysql_integration.py` against MySQL 8/InnoDB after migrations. It covers concurrent duplicate create requests, concurrent snooze retries, key/payload mismatch, and two independent worker sessions contending for one due reminder. The contention test holds the first worker's row lock during provider delivery and verifies the second worker skips it, with one provider call, one delivery attempt, one notification, and a delivered final state. This validates database-level session contention; before enabling multiple production worker processes with an external provider, run a deployment-level process contention smoke test and verify that the provider honors the delivery key.
+Planning and recurrence own the schedule and occurrence contracts consumed by reminders. The reminder ORM models are imported by the FastAPI application and provisioned by Alembic revision `0004_perosna_domains`; the router is mounted under `/api/v1`. Run `python -m app.workers.reminder_worker` as a dedicated process rather than starting the polling loop in every API process. CI runs the MySQL 8/InnoDB integration suite after migrations. It covers concurrent duplicate create requests, concurrent snooze retries, key/payload mismatch, and two independent worker sessions contending for one due reminder. External delivery providers must honor the delivery key as an idempotency token.
 
 ## Request-idempotency retry semantics
 

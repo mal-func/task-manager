@@ -11,7 +11,7 @@ COPY . .
 # real, safe-for-the-browser values here, not placeholders, if this
 # image is meant to be the actual deployable artifact. Passed as build
 # args so the same Dockerfile works for any target environment.
-ARG VITE_APP_NAME=PerOSna
+ARG VITE_APP_NAME=perOSn
 ARG VITE_APP_ENV=production
 ARG VITE_API_BASE_URL
 ENV VITE_APP_NAME=$VITE_APP_NAME

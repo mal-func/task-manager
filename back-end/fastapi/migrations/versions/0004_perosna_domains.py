@@ -1,10 +1,12 @@
-"""Create PerOSna tracking, planning, recurrence, event and reminder domains.
+"""Create perOSn tracking, planning, recurrence, event and reminder domains.
 
 Revision ID: 0004_perosna_domains
 Revises: 0003_session_timer_state
 """
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy import inspect
+from sqlalchemy.dialects import mysql
 
 revision = "0004_perosna_domains"
 down_revision = "0003_session_timer_state"
@@ -13,10 +15,34 @@ depends_on = None
 
 
 def upgrade():
+    # Match the exact users.id type, including MySQL charset/collation, as
+    # revision 0002 does. MySQL requires FK string columns to be identical.
+    bind = op.get_bind()
+    users_columns = inspect(bind).get_columns("users")
+    user_id_column = next(column for column in users_columns if column["name"] == "id")
+    user_id_type = user_id_column["type"]
+    if bind.dialect.name == "mysql":
+        # SQLAlchemy's MySQL inspector may omit a column-level collation from
+        # the reflected VARCHAR type. MySQL requires FK string columns to use
+        # the same charset/collation as the referenced users.id column.
+        details = next(
+            row for row in bind.exec_driver_sql("SHOW FULL COLUMNS FROM users").mappings()
+            if row["Field"] == "id"
+        )
+        collation = details["Collation"]
+        if collation:
+            charset = collation.split("_", 1)[0]
+            length = getattr(user_id_type, "length", 36) or 36
+            sql_type = details["Type"].lower()
+            if sql_type.startswith("char(") and not sql_type.startswith("varchar("):
+                user_id_type = mysql.CHAR(length, charset=charset, collation=collation)
+            else:
+                user_id_type = mysql.VARCHAR(length, charset=charset, collation=collation)
+
     op.create_table(
         "tracking_focus_groups",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("ownerId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("ownerId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("title", sa.String(160), nullable=True),
         sa.Column("startedAt", sa.DateTime(timezone=True), nullable=False),
         sa.Column("endedAt", sa.DateTime(timezone=True), nullable=True),
@@ -28,7 +54,7 @@ def upgrade():
     op.create_table(
         "tracking_session_state",
         sa.Column("sessionId", sa.String(36), sa.ForeignKey("memory_sessions.id", ondelete="CASCADE"), primary_key=True),
-        sa.Column("ownerId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("ownerId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("status", sa.String(20), nullable=False),
         sa.Column("currentStateSince", sa.DateTime(timezone=True), nullable=True),
         sa.Column("focusGroupId", sa.String(36), sa.ForeignKey("tracking_focus_groups.id", ondelete="SET NULL"), nullable=True),
@@ -42,7 +68,7 @@ def upgrade():
     op.create_table(
         "tracking_session_segments",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("ownerId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("ownerId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("sessionId", sa.String(36), sa.ForeignKey("memory_sessions.id", ondelete="CASCADE"), nullable=False),
         sa.Column("mode", sa.String(20), nullable=False),
         sa.Column("startedAt", sa.DateTime(timezone=True), nullable=False),
@@ -57,7 +83,7 @@ def upgrade():
     op.create_table(
         "tracking_focus_group_memberships",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("ownerId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("ownerId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("focusGroupId", sa.String(36), sa.ForeignKey("tracking_focus_groups.id", ondelete="CASCADE"), nullable=False),
         sa.Column("sessionId", sa.String(36), sa.ForeignKey("memory_sessions.id", ondelete="CASCADE"), nullable=False),
         sa.Column("joinedAt", sa.DateTime(timezone=True), nullable=False),
@@ -69,7 +95,7 @@ def upgrade():
 
     op.create_table(
         "user_tracking_state",
-        sa.Column("userId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+        sa.Column("userId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
         sa.Column("trackingStartedAt", sa.DateTime(timezone=True), nullable=True),
         sa.Column("currentFocusGroupId", sa.String(36), sa.ForeignKey("tracking_focus_groups.id", ondelete="SET NULL"), nullable=True),
         sa.Column("revision", sa.Integer(), nullable=False, server_default="0"),
@@ -79,7 +105,7 @@ def upgrade():
     op.create_table(
         "tracking_session_corrections",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("ownerId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("ownerId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("sessionId", sa.String(36), sa.ForeignKey("memory_sessions.id", ondelete="CASCADE"), nullable=False),
         sa.Column("reason", sa.Text(), nullable=False),
         sa.Column("segments", sa.JSON(), nullable=False),
@@ -92,7 +118,7 @@ def upgrade():
     op.create_table(
         "planning_schedules",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("ownerId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("ownerId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("nodeId", sa.String(36), sa.ForeignKey("memory_nodes.id", ondelete="CASCADE"), nullable=True),
         sa.Column("scheduleKind", sa.String(24), nullable=False),
         sa.Column("plannedStartAt", sa.DateTime(timezone=True), nullable=True),
@@ -116,7 +142,7 @@ def upgrade():
     op.create_table(
         "recurrence_rules",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("ownerId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("ownerId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("nodeId", sa.String(36), sa.ForeignKey("memory_nodes.id", ondelete="CASCADE"), nullable=False),
         sa.Column("frequency", sa.String(20), nullable=False),
         sa.Column("interval", sa.Integer(), nullable=False, server_default="1"),
@@ -141,7 +167,7 @@ def upgrade():
     op.create_table(
         "task_occurrences",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("ownerId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("ownerId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("recurrenceRuleId", sa.String(36), sa.ForeignKey("recurrence_rules.id", ondelete="CASCADE"), nullable=False),
         sa.Column("nodeId", sa.String(36), sa.ForeignKey("memory_nodes.id", ondelete="CASCADE"), nullable=False),
         sa.Column("scheduleId", sa.String(36), sa.ForeignKey("planning_schedules.id", ondelete="SET NULL"), nullable=True),
@@ -164,7 +190,7 @@ def upgrade():
     op.create_table(
         "reminders",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("ownerId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("ownerId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("occurrenceId", sa.String(36), sa.ForeignKey("task_occurrences.id", ondelete="CASCADE"), nullable=True),
         sa.Column("scheduleId", sa.String(36), sa.ForeignKey("planning_schedules.id", ondelete="CASCADE"), nullable=True),
         sa.Column("fireAt", sa.DateTime(timezone=True), nullable=False),
@@ -185,7 +211,7 @@ def upgrade():
     op.create_table(
         "reminder_deliveries",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("ownerId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("ownerId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("reminderId", sa.String(36), sa.ForeignKey("reminders.id", ondelete="CASCADE"), nullable=False),
         sa.Column("channel", sa.String(30), nullable=False),
         sa.Column("deliveryKey", sa.String(220), nullable=False),
@@ -205,7 +231,7 @@ def upgrade():
     op.create_table(
         "in_app_notifications",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("ownerId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("ownerId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("reminderId", sa.String(36), sa.ForeignKey("reminders.id", ondelete="CASCADE"), nullable=False),
         sa.Column("deliveryKey", sa.String(220), nullable=False),
         sa.Column("title", sa.String(240), nullable=False),
@@ -222,7 +248,7 @@ def upgrade():
     op.create_table(
         "reminder_requests",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("ownerId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("ownerId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("reminderId", sa.String(36), sa.ForeignKey("reminders.id", ondelete="CASCADE"), nullable=False),
         sa.Column("idempotencyKey", sa.String(128), nullable=False),
         sa.Column("operation", sa.String(20), nullable=False),
@@ -235,7 +261,7 @@ def upgrade():
     op.create_table(
         "domain_events",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column("ownerId", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("ownerId", user_id_type.copy(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("eventType", sa.String(80), nullable=False),
         sa.Column("entityType", sa.String(40), nullable=False),
         sa.Column("entityId", sa.String(36), nullable=False),

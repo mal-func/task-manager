@@ -9,6 +9,7 @@ services:
       PORT: 4000
       CORS_ORIGIN: ${PUBLIC_ORIGIN}
       DATABASE_URL: mysql+asyncmy://cdis:${DB_PASSWORD}@mysql:3306/cdis
+      MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
       JWT_ACCESS_EXPIRES_IN: 15m
       REFRESH_TOKEN_EXPIRES_IN_DAYS: 7
@@ -26,6 +27,7 @@ services:
     environment:
       NODE_ENV: development
       DATABASE_URL: mysql+asyncmy://cdis:${DB_PASSWORD}@mysql:3306/cdis
+      MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
     depends_on:
       mysql:
@@ -35,9 +37,11 @@ services:
       context: ../../back-end/fastapi
     environment:
       DATABASE_URL: mysql+asyncmy://cdis:${DB_PASSWORD}@mysql:3306/cdis
+      MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
       BCRYPT_SALT_ROUNDS: 12
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-e2e-admin@example.com}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-e2e-admin-password}
       SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Administrator}
+      SEED_PEROSN_DEMO_DATA: ${SEED_PEROSN_DEMO_DATA:-true}
     command: ["sh", "-c", "alembic upgrade head && python -m app.seed"]

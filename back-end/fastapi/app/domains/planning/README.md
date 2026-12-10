@@ -1,4 +1,4 @@
-# Planning and recurrence integration notes
+# Planning and recurrence
 
 ## Domain boundaries
 
@@ -30,7 +30,7 @@ A period is a planned commitment window attached to a node; a time_block is an e
 
 **Availability is a supported user-level schedule kind:** `availability` has `nodeId: null`, both start and end required as either date-only values or offset-aware instants, and no deadline or target duration. It is not a commitment and never starts or changes tracking. The current implementation supports one-off availability only. Availability appears in scoped and unscoped calendar and planned-timeline results, but cannot be a reminder target.
 
-Schedulable node types are life_area, activity, subject, pursuit, action, and task. The current hierarchy contract calls the final-level peers action/task; both are accepted. scopeNodeId includes the selected node and its transitive primary descendants. Primary edges are part of from child (source) to parent (target), or the inverse contains from parent (source) to child (target). Cross-links such as related to are never traversed. The PR #8 planning calendar currently includes availability in scoped results. PR #9 planned timeline currently excludes null-node availability because its scoped schedule query applies `nodeId IN scopeIds`. If product approves availability, the timeline must use the same scoped inclusion rule; until then, availability is an implementation extension outside v1 acceptance.
+Schedulable node types are life_area, activity, subject, pursuit, action, and task. The current hierarchy contract calls the final-level peers action/task; both are accepted. scopeNodeId includes the selected node and its transitive primary descendants. Primary edges are part of from child (source) to parent (target), or the inverse contains from parent (source) to child (target). Cross-links such as related to are never traversed. The planning calendar and planned timeline include null-node availability in both scoped and unscoped results. Availability remains a user-level window rather than a commitment, and it is not a reminder target.
 
 ## Creation idempotency
 
@@ -73,18 +73,11 @@ Timeline is a read model and must not mutate these records.
 - Do not convert date-only values to UTC timestamps. Display them in their stored calendar-date semantics and timezone.
 - Actual completion/tracking data is joined from tracking; a planned occurrence is not evidence that time was spent.
 
-## Route and metadata integration
+## Runtime integration
 
-The domain routers are intentionally not registered in main.py, and domain models are intentionally not imported by shared core files. Agent 0 should:
+The planning and recurrence routers are registered under `/api/v1` in the FastAPI application. Their ORM models are imported during application metadata initialization and provisioned by Alembic revision `0004_perosna_domains`. Mutations call the canonical event recorder in the same database transaction as schedule/rule/occurrence state changes. Both routers use the shared authenticated-user and CSRF dependencies.
 
-1. Import PlanningSchedule, RecurrenceRule, and TaskOccurrence during model metadata initialization.
-2. Register app.domains.planning.router.router and app.domains.recurrence.router.router under the existing /api/v1 prefix.
-3. Add the corresponding migration after reviewing the model definitions against the deployed MySQL version.
-4. Call the canonical event recorder in the same transaction for schedule create/update/cancel, deadline changes, availability lifecycle, recurrence rule changes, occurrence generation, overdue transitions, completion, skipping, dismissal and rescheduling. This domain does not duplicate the events domain's append-only event table.
-
-Both routers use the shared authenticated-user and CSRF dependencies. No frontend or main application files are changed in this workstream.
-
-## Contract decisions confirmed for integration
+## Implemented contract decisions
 
 1. **Availability:** a separate user-level schedule kind with null nodeId and complete date-only or timed boundaries. It is not a planned commitment and does not affect tracking.
 2. **Creation idempotency:** both creation POSTs require Idempotency-Key and persist its owner-scoped value plus normalized-request SHA-256. Matching retries replay the resource; mismatched payload reuse returns 409.
